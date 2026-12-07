@@ -2136,14 +2136,16 @@ P_stack  = V_stack × I / 1000         直流功率（kW）</pre>
       <p><b>单体电压默认由极化曲线解算</b>：输入栏「单体电压」填 <code>0</code> 即走曲线（推荐）；填非 0 值则原样采用，作为<strong>手动覆盖</strong>。</p>
 
       <h5>2.2 四项极化模型</h5>
-      <pre>V_rev = 1.23 − 0.9e-3×(T−25) + (R·T_k/(2F))·ln(P_H2·P_O2^0.5 / a_H2O)
+      <pre>V_rev = 1.23 − 0.9e-3×(T−25) + (R·T_k/(2F))·ln(p_H2·p_O2^0.5 / a_H2O)
 η_act = a×log10(j/j0)          a = 0.055 V/dec，j0 = 5×10⁻⁵ A/cm²
 η_ohm = j×ASR(T,w)             ASR = d_gap/κ(T,w) + ASR_sep + ASR_elec
 η_bub = b×(j/0.4)^0.5          b = 0.03 V（气泡/浓差过电位）
 κ(T,w) = κ25(w)·exp(0.012×(T−25))       KOH 电导率（S/cm）
 κ25(w) = 0.30 + 0.022w − 0.00035w²
-a_H2O = max(0.3, 1 − 0.0065w)             KOH 溶液水活度</pre>
-      <p>默认工作点 j = 0.4 A/cm²、T = 80 ℃、P_H2 = 10 bar、P_O2 = 9.8 bar、KOH 30 wt% 下：V_rev ≈ 1.2466 V、η_act ≈ 0.2147 V、η_ohm ≈ 0.2041 V、η_bub = 0.030 V，<b>V_cell ≈ 1.695 V</b>。ASR ≈ 0.510 Ω·cm²，其中电解液间隙贡献 d_gap/κ ≈ 0.16 Ω·cm²、隔膜 0.30、电极/接触 0.05。</p>
+a_H2O = max(0.3, 1 − 0.0065w)             KOH 溶液水活度（液相）
+p_H2 = P_H2 − p_H2O,  p_O2 = P_O2 − p_H2O   有效分压（p_H2O = a_H2O·p_sat 为气相水蒸气分压）</pre>
+      <p><b>反应商分母取液相水活度 <code>a_H2O</code></b>，与 1.23 V 液态水标准电位配套；气相水蒸气分压 <code>p_H2O</code> 只用于气相带水计算，不进反应商。气体总压不高于 <code>p_H2O</code> 时气相不再成立，直接判为无效工况。</p>
+      <p>默认工作点 j = 0.4 A/cm²、T = 80 ℃、P_H2 = 10 bar、P_O2 = 9.8 bar、KOH 30 wt% 下：V_rev ≈ 1.2353 V、η_act ≈ 0.2147 V、η_ohm ≈ 0.2041 V、η_bub = 0.030 V，<b>V_cell ≈ 1.684 V</b>。ASR ≈ 0.510 Ω·cm²，其中电解液间隙贡献 d_gap/κ ≈ 0.16 Ω·cm²、隔膜 0.30、电极/接触 0.05。</p>
       <blockquote><b>与 PEM 的关键差异</b>：① 电解液是 30 wt% KOH，靠 <b>OH⁻</b> 导电（阳极 <code>4OH⁻ → O₂ + 2H₂O + 4e⁻</code>、阴极 <code>2H₂O + 2e⁻ → H₂ + 2OH⁻</code>），不是 PEM 的 H⁺/质子交换膜；② 电流密度低一个量级（0.2~0.5 A/cm² vs PEM 1~2 A/cm²）；③ 气泡过电位与隔膜电阻是 ALK 特有的两项损失；④ 电解液循环量大，兼作反应物、冷却介质与气泡携带介质。</blockquote>
 
       <h5>2.3 电流效率：互窜 + 寄生电流</h5>
@@ -2156,18 +2158,18 @@ n_H2   = n_H2,th × η_F         n_H2,th = I·N/(2F)</pre>
 
       <h5>2.4 产氢 / 产氧 / 效率 / 热平衡</h5>
       <pre>n_O2,th = n_H2,th / 2                 理论产氧（mol/s）
-n_O2    = max(0, n_O2,th×(1 − s_shunt/100))   产氧（随寄生电流折减）
+n_O2    = max(0, n_O2,th×(1 − s_shunt/100) − n_窜,O2)   产氧（寄生电流折减 + 扣除窜到氢侧的氧）
 m_H2 = n_H2×2.016×3.6                 kg/h；V_H2 = n_H2×22.414×3.6  Nm³/h
 V_O2 = n_O2×22.414×3.6                Nm³/h
 
 η_HHV = 1.481 / V_cell × 100 %         电堆本体（HHV 热中性电压 1.481 V）
 η_LHV = 1.254 / V_cell × 100 %         电堆本体（LHV 热中性电压 1.254 V）
-Q_heat,raw = P_stack×(V_cell − 1.481)/V_cell    有符号反应热（kW）
-Q_heat     = max(0, Q_heat,raw)                 需冷却带走的热量
-P_heat,ext = max(0, −Q_heat,raw)                吸热工况外部加热（按电加热等效计入 Psys）
 P_H2_HHV   = P_stack×(1.481/V_cell)×η_F
-P_H2_LHV   = P_stack×(1.254/V_cell)×η_F</pre>
-      <blockquote>默认 1.695 V 高于 1.481 V，电堆<strong>净放热</strong> 171.5 kW；若单体电压低于 1.481 V（极低负荷或手动设定低压），反应净吸热，需外部加热，且热量计入系统输入，避免 HHV 效率出现 &gt;100 %。ALK 的典型工作区间为 1.6~1.9 V，高于 PEM 的 1.8~2.0 V 但电流密度低一个量级。</blockquote>
+P_H2_LHV   = P_stack×(1.254/V_cell)×η_F
+Q_heat,raw = P_stack − P_H2_HHV                有符号反应热（能量闭合，kW）
+Q_heat     = max(0, Q_heat,raw)                 需冷却带走的热量
+P_heat,ext = max(0, −Q_heat,raw)                吸热工况外部加热（按电加热等效计入 Psys）</pre>
+      <blockquote>能量闭合：互窜与寄生电流损失的那部分电能同样转化为热，不能按 η_F = 100 % 计。默认 1.684 V 高于 1.481 V，电堆<strong>净放热 183.2 kW</strong>；若单体电压低于 1.481 V（极低负荷或手动设定低压），反应净吸热，需外部加热，且热量计入系统输入，避免 HHV 效率出现 &gt;100 %。ALK 的典型工作区间为 1.6~1.9 V，高于 PEM 的 1.8~2.0 V 但电流密度低一个量级。</blockquote>
 
       <h4>三、电解液系统（KOH 循环）</h4>
 
@@ -2185,7 +2187,7 @@ m_react = n_H2×18.015/1000                      反应耗水流量（kg/s）
 m_circ  = max(m_heat, m_react × 最小循环倍率)    实际循环流量（kg/s）
 V_circ  = m_circ / ρ_lye × 3600                  m³/h
 循环倍率 = m_circ / m_react</pre>
-      <p>默认 ΔT_lye = 5 ℃：m_heat = 171.5×1000/(3442×5) = 9.96 kg/s（35.9 t/h），V_circ ≈ 28.9 m³/h，循环倍率约 <b>136 倍</b>。电解液循环由<strong>换热需求主导</strong>，循环倍率远大于 1；这与 PEM 纯水循环同源，但 ALK 的电解液同时承担 KOH 导电与气泡携带，流量不能仅按反应水设计。</p>
+      <p>默认 ΔT_lye = 5 ℃：m_heat = 183.2×1000/(3442×5) = 10.65 kg/s（38.3 t/h），V_circ ≈ 30.8 m³/h，循环倍率约 <b>145 倍</b>。电解液循环由<strong>换热需求主导</strong>，循环倍率远大于 1；这与 PEM 纯水循环同源，但 ALK 的电解液同时承担 KOH 导电与气泡携带，流量不能仅按反应水设计。</p>
 
       <h5>3.3 补水、补碱与排污</h5>
       <pre>反应净耗水 = n_H2×18.015×3.6                     kg/h
@@ -2197,7 +2199,7 @@ KOH 损失 = 排污量×w/100 + 碱雾夹带×w/100          kg/h
 净水损失 = 反应水 + 两侧气相带水 + 排污水 + 碱雾水
 原水耗量 = 净水损失 / RO 回收率
 冷却塔补水 = Q_heat,raw×3600/2260×1.2            kg/h（含 20 % 排污）</pre>
-      <p>ALK 的电解液是<strong>闭式循环</strong>，分离器把液体返回循环回路，因此不能像 PEM 那样按「循环水×(1−分离效率)」估算液态水损失；真正的水损失是<strong>反应水 + 气相带水 + 排污 + 碱雾</strong>。默认：反应水 264.2、氢侧带水 10.51、氧侧带水 5.44、排污 1.29、碱雾 0.002 kg/h，净水损失 281.0 kg/h，原水耗量 374.7 kg/h（RO 回收率 75 %），冷却塔补水 329.2 kg/h。</p>
+      <p>ALK 的电解液是<strong>闭式循环</strong>，分离器把液体返回循环回路，因此不能像 PEM 那样按「循环水×(1−分离效率)」估算液态水损失；真正的水损失是<strong>反应水 + 气相带水 + 排污 + 碱雾</strong>。默认：反应水 264.2、氢侧带水 10.51、氧侧带水 5.39、排污 1.29、碱雾 0.002 kg/h，净水损失 281.0 kg/h，原水耗量 374.6 kg/h（RO 回收率 75 %），冷却塔补水 350.2 kg/h。</p>
       <blockquote>KOH 损失主要来自<strong>排污</strong>：默认电解液容积 5 m³、排污率 0.5 %/d → 排污 1.29 kg/h，其中 KOH 0.39 kg/h；年 KOH 损失约 1.56 t（按 4000 h 计），是 ALK 相对 PEM 多出的一项运行成本。补水水质要求 ≤5 µS/cm，避免 Ca²⁺/Mg²⁺ 与 CO₂ 进入电解液生成碳酸盐沉淀。</blockquote>
 
       <h4>四、气系统</h4>
@@ -2219,7 +2221,7 @@ r_vap = p_H2O / (P_abs − p_H2O)</pre>
       <pre>氧中氢 = n_窜,H2 / (n_O2 + n_窜,H2) × 100      vol%（产氧为分母，干基）
 氢中氧 = n_窜,O2 / (n_H2 + n_窜,O2) × 100      vol%（纯化前粗氢）
 氢氧压差 ΔP = |P_H2 − P_O2|                   判据：ΔP ≤ 限值（默认 0.3 bar）</pre>
-      <p>隔膜不是绝对致密：氢、氧会通过隔膜孔道与电解液互窜。ALK 的氧中氢通常高于 PEM，是<strong>最低负荷的主要限制</strong>——主气流随负荷下降，而互窜量近似恒定，故低负荷时氧中氢升高。默认 i_x = 1.5 mA/cm²、j = 0.4 A/cm²：氧中氢 0.752 vol%、氢中氧 0.190 vol%；按氧中氢 ≤2 vol% 反推，最小负荷约 <b>37.1 %</b>（j ≈ 0.1485 A/cm²），远高于 PEM 的约 10 %。</p>
+      <p>隔膜不是绝对致密：氢、氧会通过隔膜孔道与电解液互窜。ALK 的氧中氢通常高于 PEM，是<strong>最低负荷的主要限制</strong>——主气流随负荷下降，而互窜量近似恒定，故低负荷时氧中氢升高。默认 i_x = 1.5 mA/cm²、j = 0.4 A/cm²：氧中氢 0.755 vol%、氢中氧 0.190 vol%（氢中氧按理论窜氧上限计，为保守筛分值）；按氧中氢 ≤2 vol% 反推，最小负荷约 <b>37.5 %</b>（j ≈ 0.150 A/cm²），远高于 PEM 的约 10 %。</p>
       <blockquote>阈值：<strong>氧中氢 ≥2 vol% 报警、≥4 vol% 联锁停车</strong>（4 vol% 为氢在氧中的爆炸下限）；<strong>氢中氧 ≥2 vol% 报警并停车</strong>（判断隔膜是否破损）。ALK 还须监测电解液液位、KOH 浓度、补水电导率与氢氧压差，并设置氮气吹扫置换。</blockquote>
 
       <h4>五、换热器选型（碱液板式换热器）</h4>
@@ -2230,7 +2232,7 @@ A_calc = Q_heat×1000/(K×LMTD)                 （m²）
 A_need = A_calc×(1+裕度)；N_plate = ceil(A_need/a_plate)+1 → 取偶数
 u = (V/3600)/(n_ch×A_ch)                      推荐 0.3~1.0 m/s
 Re = ρuD_eq/μ；Δp = (L/D_eq)·f·ρu²/2 + 1.5·ρu²/2</pre>
-      <p>碱液侧与冷却水侧<strong>严禁混合</strong>（KOH 进入冷却水会腐蚀管路，冷却水进入电解液会稀释浓度），必须采用双侧独立流道的间壁式换热器。碱液侧物性按 T_lye、w 取值，冷却水侧按进出口均温取值。工作温度按槽内平均温度定义，热侧进口 = 工作温度 + ΔT/2、出口 = 工作温度 − ΔT/2。设计点（BOL）LMTD 45.98 ℃、K = 2500 W/(m²·K)、A_calc 1.49 m²、24 片、碱液侧流速 0.515 m/s、冷却水侧 0.359 m/s、压降 2.92/1.35 kPa；设备选型按周期末（EOL）热负荷 267.5 kW → A_need 2.79 m²、<strong>36 片</strong>，页面「换热器选型计算」面板显示的是 EOL 值。</p>
+      <p>碱液侧与冷却水侧<strong>严禁混合</strong>（KOH 进入冷却水会腐蚀管路，冷却水进入电解液会稀释浓度），必须采用双侧独立流道的间壁式换热器。碱液侧物性按 T_lye、w 取值，冷却水侧按进出口均温取值。工作温度按槽内平均温度定义，热侧进口 = 工作温度 + ΔT/2、出口 = 工作温度 − ΔT/2。设备选型按周期末（EOL）热负荷 <b>279.2 kW</b>：LMTD 45.98 ℃、K = 2500 W/(m²·K)、A_calc 2.43 m²、A_need 2.91 m²、<b>38 片</b>、碱液侧流速 0.528 m/s、冷却水侧 0.359 m/s、压降 3.08 / 1.38 kPa；寿命初期（BOL）热负荷 183.2 kW 时面积约为 EOL 的 66 %。页面「换热器选型计算」面板显示的是 EOL 值。</p>
 
       <h4>六、电源 · 辅机 · 能效</h4>
 
@@ -2252,7 +2254,7 @@ Re = ρuD_eq/μ；Δp = (L/D_eq)·f·ρu²/2 + 1.5·ρu²/2</pre>
 η_sys(LHV) = P_H2_LHV / 系统输入功率 × 100 %
 电能单耗 = 系统输入功率 / 产品氢质量流量(kg/h)   → kWh/kg
 电能单耗 = 系统输入功率 / 产品氢体积流量(Nm³/h)  → kWh/Nm³</pre>
-      <blockquote>务必区分三组效率：<code>η_HHV/η_LHV</code> 是电堆本体电化学效率（只看单体电压），<code>η_sys</code> 是系统效率（含整流、辅机与外部加热），电能单耗是可研/报价/运行成本的通用口径。行业典型 ALK 系统电耗 <strong>4.3~5.0 kWh/Nm³</strong>；理论下限为 LHV 33.33 kWh/kg、HHV 39.41 kWh/kg。默认系统电耗 4.51 kWh/Nm³（50.14 kWh/kg），落在典型区间内。</blockquote>
+      <blockquote>务必区分三组效率：<code>η_HHV/η_LHV</code> 是电堆本体电化学效率（只看单体电压），<code>η_sys</code> 是系统效率（含整流、辅机与外部加热），电能单耗是可研/报价/运行成本的通用口径。行业典型 ALK 系统电耗 <strong>4.3~5.0 kWh/Nm³</strong>；理论下限为 LHV 33.33 kWh/kg、HHV 39.41 kWh/kg。默认系统电耗 4.48 kWh/Nm³（49.80 kWh/kg），落在典型区间内。</blockquote>
 
       <h5>6.4 年运行核算</h5>
       <pre>等效满负荷小时数 = 年运行小时数 × 平均负荷率/100
@@ -2271,7 +2273,7 @@ CRF = i(1+i)^n/[(1+i)^n − 1]
 年更换摊销 = Σ[总投资×更换成本占比/(1+i)^(k·t_st)] × CRF
 年总成本 = 年CAPEX摊销 + 年运维 + 年更换摊销 + 年电费 + 年水费 + 年KOH费 + 年人工
 LCOH = 年总成本(万元)×10000 / 年产品氢量(kg)   → 元/kg</pre>
-      <blockquote>默认（4000 h、0.3 元/kWh、单位投资 4000 元/kW、寿命 20 年、更换周期 10 年、更换成本 35 %）：LCOH ≈ <b>26.36 元/kg</b>，其中电费占 <b>59.2 %</b>。ALK 的单位投资显著低于 PEM（约 3000~5000 元/kW vs PEM 8000~12000 元/kW），但电流密度低、系统电耗略高；在低电价场景 ALK 的 LCOH 优势明显。安全超限时 LCOH 显示「不可行」。</blockquote>
+      <blockquote>默认（4000 h、0.3 元/kWh、单位投资 4000 元/kW、寿命 20 年、更换周期 10 年、更换成本 35 %）：LCOH ≈ <b>26.23 元/kg</b>，其中电费占 <b>59.1 %</b>。ALK 的单位投资显著低于 PEM（约 3000~5000 元/kW vs PEM 8000~12000 元/kW），但电流密度低、系统电耗略高；在低电价场景 ALK 的 LCOH 优势明显。安全或可行性超限时 LCOH 显示「不可行」。</blockquote>
 
       <h5>6.6 电压衰减与电堆更换</h5>
       <pre>年升压 = 衰减率(µV/h·节) × 等效满负荷小时数 / 1e6
@@ -2280,7 +2282,7 @@ LCOH = 年总成本(万元)×10000 / 年产品氢量(kg)   → 元/kg</pre>
 平均单体电压 = 寿命初期单体电压 + 周期内电压上升/2
 选型功率 = 系统输入功率(按周期末电压复算整链)
 年耗电量 = 系统输入功率(按平均电压复算整链) × 等效满负荷小时数</pre>
-      <p>默认衰减率 3 µV/(h·节)、更换周期 10 年、4000 h/年：周期升压 0.120 V/节，周期末 1.816 V、平均 1.756 V；选型系统输入 1560.9 kW，年平均 1506.7 kW。ALK 的衰减通常低于 PEM（隔膜/电极降解较慢），但 KOH 碳酸盐化、隔膜堵塞与电极钝化仍会导致电压上升。</p>
+      <p>默认衰减率 3 µV/(h·节)、更换周期 10 年、4000 h/年：周期升压 0.120 V/节，周期末 1.804 V、平均 1.744 V；选型系统输入 1551.3 kW，年平均 1497.0 kW。ALK 的衰减通常低于 PEM（隔膜/电极降解较慢），但 KOH 碳酸盐化、隔膜堵塞与电极钝化仍会导致电压上升。</p>
 
       <h5>6.7 运行策略（分时电价调度）</h5>
       <pre>调度需求 N = 等效满负荷小时数
@@ -2289,14 +2291,15 @@ LCOH = 年总成本(万元)×10000 / 年产品氢量(kg)   → 元/kg</pre>
 ③ 谷电优先型     取全年最便宜的 N 小时运行（谷电不足自动顺延到平电）
 LCOH(策略) = (固定成本 + 年电费)×10000 / 年产品氢量
 固定成本 = 年CAPEX摊销 + 年运维 + 年更换摊销 + 年水费 + 年KOH费 + 年人工</pre>
-      <blockquote>默认分时电价（谷 0.15 / 平 0.35 / 峰 0.80 元/kWh）：① 26.36、② 30.37、③ 21.37 元/kg。三策略均为满负荷运行，年耗电量与年产氢量相同，差异只来自「在哪些小时运行」；若需风光、部分负荷与优化调度，可参考 PEM 页的进阶版策略矩阵。ALK 的最低负荷受氧中氢限制（默认约 37 %），部分负荷范围明显窄于 PEM，调度时应把该约束计入可执行性校核。</blockquote>
+      <blockquote>默认分时电价（谷 0.15 / 平 0.35 / 峰 0.80 元/kWh）：① 26.23、② 30.21、③ 21.27 元/kg。三策略均为满负荷运行，年耗电量与年产氢量相同，差异只来自「在哪些小时运行」；若需风光、部分负荷与优化调度，可参考 PEM 页的进阶版策略矩阵。ALK 的最低负荷受氧中氢限制（默认约 37.5 %），部分负荷范围明显窄于 PEM，调度时应把该约束计入可执行性校核。</blockquote>
 
       <h4>七、安全联锁与设计校核</h4>
       <table>
         <tr><th>校核项</th><th>判据</th><th>超限后果 / 措施</th></tr>
         <tr><td>氢氧压差</td><td>|P_H2 − P_O2| ≤ 限值（默认 0.3 bar）</td><td>隔膜机械损伤、氢氧互窜 → 双侧等压运行 + 软件/硬件/机械三重保护</td></tr>
         <tr><td>氧中氢</td><td>≥2 vol% 报警；≥4 vol% 联锁</td><td>氧气侧含氢，4 vol% 为氢的爆炸下限，立即切断电源并氮气吹扫</td></tr>
-        <tr><td>氢中氧</td><td>≥2 vol% 报警</td><td>氢气侧含氧（纯化前粗氢），判断隔膜是否破损，超限停车</td></tr>
+        <tr><td>氢中氧</td><td>≥2 vol% 报警</td><td>氢气侧含氧（纯化前粗氢，按理论窜氧上限作保守筛分），判断隔膜是否破损，超限停车</td></tr>
+        <tr><td>可行性闸门</td><td>V_cell ≥ V_rev；气体压力 &gt; 水蒸气分压；j ≥ j0；换热器无温度交叉</td><td>任一不成立即判无效工况，LCOH 与运行策略输出「不可行」，不再给出经济性与调度结果</td></tr>
         <tr><td>电解液温度</td><td>≤90 ℃（推荐 70~85 ℃）</td><td>隔膜老化、KOH 腐蚀加剧、气相带水增大</td></tr>
         <tr><td>KOH 浓度</td><td>25~32 wt%（推荐 30 wt%）</td><td>过低电导率下降、过高粘度上升且易结晶</td></tr>
         <tr><td>补水电导率</td><td>≤5 µS/cm</td><td>Ca²⁺/Mg²⁺ 与 CO₂ 生成碳酸盐沉淀，堵塞隔膜与管路</td></tr>
@@ -2345,9 +2348,38 @@ LCOH(策略) = (固定成本 + 年电费)×10000 / 年产品氢量
     </div>
     <div class="sim-help-body" id="alkVerBody">
 
-      <blockquote>本流程图当前版本为 <strong>V1.1</strong>（2026-11-12）。V1.0 建立了 1.5 MW 级碱性电解槽的完整计算链（四项极化、KOH 物性、闭式水平衡、互窜与最低负荷、LCOH 与分时电价三策略）；<strong>V1.1 完成「计算口径修正 + 全链标注 + 流程图补全」</strong>：可逆电压改用分压、产氧按寄生电流折减、工作温度统一为槽内平均温度，气泡/面板/汇总表/经济卡全部标注 BOL / EOL / 平均，并补齐 RO、双路进液、温控阀、压力控制、气体分析、差压联锁、N₂ 保护与在线仪表。</blockquote>
+      <blockquote>本流程图当前版本为 <strong>V1.2</strong>（2026-12-05）。<strong>V1.2 完成「热力学口径修正 + 可行性闸门 + 流程图取点修正」</strong>：Nernst 反应商分母改用液相水活度、反应热改为能量闭合、产氧扣除窜氧，并新增 V_cell ≥ V_rev 等可行性闸门；氢侧 AT 改接分离器气相、PDT 氧侧取压移到气相空间、阴极回流改 KOH 橙色、补齐 KOH 补入与冷却塔补水管线。V1.1 完成「计算口径修正 + 全链标注 + 流程图补全」；V1.0 建立 1.5 MW 级碱性电解槽的完整计算链。</blockquote>
 
-      <h4>V1.1 · 重要更新（当前版本 · 2026-11-12）</h4>
+      <h4>V1.2 · 重要更新（当前版本 · 2026-12-05）</h4>
+      <h5>1. 计算内核修正</h5>
+      <ul>
+        <li><b>Nernst 分母改用液相水活度</b>：<code>V_rev = 1.23 − 0.9e-3(T−25) + (RT/2F)·ln(p_H2·p_O2^0.5/a_w)</code>；气相水蒸气分压 <code>p_H2O = a_w·p_sat</code> 只用于气相带水，不再进反应商（此前与 1.23 V 液态水基准不配套）。默认 <code>V_rev</code> 1.2466 → <b>1.2353 V</b>、单体电压 1.6954 → <b>1.6841 V</b>。</li>
+        <li><b>反应热改为能量闭合</b>：<code>Q_heat,raw = P_stack − P_H2_HHV</code>（<code>P_H2_HHV = P_stack·(1.481/V_cell)·η_F</code>），互窜与寄生电流损失的电能同样计入热负荷。BOL 反应热 171.5 → <b>183.2 kW</b>、EOL 热负荷 267.5 → <b>279.2 kW</b>（+20.7 kW）。</li>
+        <li><b>产氧质量闭合</b>：<code>n_O2 = n_O2,th×(1−s_shunt/100) − n_窜,O2</code>；产氧 165.6 → <b>165.0 Nm³/h</b>，氧中氢 0.752 → <b>0.755 vol%</b>。氢中氧按「理论窜氧上限」标注为保守筛分值。</li>
+        <li><b>默认 LCOH 26.36 → 26.23 元/kg</b>；EOL 循环量 45.0 → <b>47.0 m³/h</b>、冷却塔补水 511.4 → <b>533.7 kg/h</b>、板片 36 → <b>38 片</b>、系统输入 1560.1 → <b>1551.3 kW</b>。</li>
+      </ul>
+      <h5>2. 可行性闸门</h5>
+      <ul>
+        <li>新增 <code>V_cell ≥ V_rev</code>、气体压力高于水蒸气分压、<code>j ≥ j0</code>、换热器无温度交叉四道闸门并入 <code>safe</code>；任一不成立即判无效，LCOH 与运行策略输出「不可行」。</li>
+        <li>手动覆盖单体电压时仍显示曲线极化分解与「手动 − 曲线」差值；低于 <code>V_rev</code> 时标红并阻断经济性（此前 0.5 V 仍给出 LCOH 21.49 元/kg）。</li>
+        <li>最小负荷与 50% 负荷行在手动覆盖时加注「电压不随负荷变化，仅供参考」。</li>
+        <li>安全阈值改为具名常量（氢中氧 2 vol%、温度 90 ℃），面板与联锁卡同源显示。</li>
+      </ul>
+      <h5>3. 流程图修正</h5>
+      <ul>
+        <li><b>氢侧 AT</b> 由纯化后产品氢管移到氢侧分离器气相空间，<b>氧侧 AT</b> 由放空线移到氧侧分离器气相空间，两侧均与计算对象（纯化前粗氢 / 粗氧）一致。</li>
+        <li><b>PDT 氧侧取压点</b>由分离器底部液相区移到顶部气相空间，两端均按气相取压。</li>
+        <li><b>阴极回流</b>由青色改为 KOH 橙色，图例新增「电解液回流（虚线）」。</li>
+        <li>电解槽英文副标题、TIC 设定值随 KOH 浓度与操作温度联动；储罐标注改为「循环碱液 + 板换热侧出口温度」。</li>
+        <li>补齐 <b>KOH 补入线</b>（进「纯水补入 / 配碱」盒）与<b>冷却塔补水管</b>；图签升版 <b>V1.2 / 2026-12-05</b>。</li>
+      </ul>
+      <h5>4. 文档与帮助同步</h5>
+      <ul>
+        <li><code>alk-calc-logic.html</code> 更新 Nernst 液相水活度、能量闭合、产氧闭合、可行性闸门与 STEP 1~11 全部数值。</li>
+        <li>页面「计算逻辑说明」弹窗与导出设计文档的公式、默认值同步。</li>
+      </ul>
+
+      <h4>V1.1 · 历史更新（2026-11-12）</h4>
       <h5>1. 计算内核修正</h5>
       <ul>
         <li><b>可逆电压改用分压</b>：<code>V_rev = 1.23 − 0.9e-3(T−25) + (RT/2F)·ln(p_H2·p_O2^0.5/a_H2O)</code>，其中 <code>p_H2 = P_H2 − p_H2O</code>、<code>p_O2 = P_O2 − p_H2O</code>；默认 <code>V_rev = 1.2466 V</code>、单体电压 <b>1.6954 V</b>。</li>
@@ -2392,9 +2424,36 @@ LCOH(策略) = (固定成本 + 年电费)×10000 / 年产品氢量
     </div>
     <div class="sim-help-body" id="pemVerBody">
 
-      <blockquote>本流程图当前版本为 <strong>V2.4</strong>（2026-11-12）。V2.4 完成「口径可视化 + 温度口径统一」：流程图气泡、功率汇总表、经济性卡与各计算面板统一标注 <strong>BOL / EOL / 平均</strong>；换热器工作温度改为<strong>槽内平均温度</strong>（热侧 72.5 / 67.5 ℃），同步更新 LMTD、面积、板片与压降；说明文档同步至 LCOH 47.77 元/kg。V2.3 完成 P0→P2 修正：安全超限阻断经济/调度、吸热外部热计入、氧产量净氧闭合、分离效率/纯度/互窜/泵压降进入全链、LCOH 补入水费/人工/冷却补水并按折现年化更换，同时加密调度候选档。V1.0 是「设计点计算器」：由电化学一路推到设备选型与安全校核；V2.0 把它扩展为「成本与运行决策工具」（先能算钱 = LCOH，再能定策略 = 分时电价调度）；V2.1 把运行策略升级为「风光 + 部分负荷 + 优化调度」，并把结果收敛为策略对比矩阵；<strong>V2.2 把设备选型口径改为「周期末单体电压」，年耗电与 LCOH 仍按「周期平均电压」</strong>——三套电压口径彻底分离。</blockquote>
+      <blockquote>本流程图当前版本为 <strong>V2.5</strong>（2026-12-05）。<strong>V2.5 完成「热力学口径修正 + 可行性闸门 + 流程图取点修正」</strong>，与碱性页 V1.2 对齐：Nernst 反应商分母改用液相水活度（纯水 a_w = 1）、反应热改为能量闭合、产氧口径统一并拆出「理论产氧 / 净产氧」，新增 V_cell ≥ V_rev 等四道可行性闸门并把氢中氧纳入安全总标志；氢侧/氧侧 AT 与 PDT 氧侧取压移到分离器气相空间、AIT 浸没到液相、TIC 设定值联动、补齐冷却塔补水线。V2.4 完成「口径可视化 + 温度口径统一」（BOL / EOL / 平均全链标注、换热器改槽内平均温度）；V2.3 完成 P0→P2 修正；V2.2 把设备选型口径改为「周期末单体电压」；V2.1 升级为「风光 + 部分负荷 + 优化调度」；V2.0 扩展为「成本与运行决策工具」；V1.0 是「设计点计算器」。</blockquote>
 
-      <h4>V2.4 · 重要更新（当前版本 · 2026-11-12）</h4>
+      <h4>V2.5 · 重要更新（当前版本 · 2026-12-05）</h4>
+      <h5>1. 计算内核修正</h5>
+      <ul>
+        <li><b>Nernst 分母改用液相水活度</b>：<code>V_rev = 1.23 − 0.9e-3(T−25) + (RT/2F)·ln(p_H2·p_O2^0.5/a_H2O)</code>，PEM 阳极进纯水故 <code>a_H2O = 1</code>；气相水蒸气分压 <code>p_H2O = p_sat</code> 只用于气相带水，不再进反应商（此前与 1.23 V 液态水基准不配套）。默认 <code>V_rev</code> 1.2819 → <b>1.2646 V</b>、单体电压 1.8519 → <b>1.8346 V</b>。</li>
+        <li><b>反应热改为能量闭合</b>：<code>Q_heat,raw = P_stack − P_H2_HHV</code>（<code>P_H2_HHV = P_stack·(1.481/V_cell)·η_F</code>），互窜损失的那部分电能同样计入热负荷。EOL 热负荷 212.3 → <b>206.6 kW</b>（含电压下降的抵消）。</li>
+        <li><b>产氧口径与碱性页统一</b>：<code>n_O2 = n_O2,th − n_窜,O2</code>；数值不变（净产氧 <b>83.5 Nm³/h</b>、氧中氢 0.200 vol%），气系统面板拆为「理论产氧 / 净产氧」两行，氢中氧标注为理论上限（保守筛分值）。</li>
+        <li><b>默认 LCOH 47.77 → 47.38 元/kg</b>；系统输入（EOL 选型）868.3 → <b>860.6 kW</b>、板片 26 → <b>24 片</b>、EOL 循环水量 <b>36.3 m³/h</b>、电能单耗 <b>4.82 kWh/Nm³</b>。</li>
+      </ul>
+      <h5>2. 可行性闸门</h5>
+      <ul>
+        <li>新增 <code>V_cell ≥ V_rev</code>、气体压力高于水蒸气分压、<code>j ≥ j0</code>、换热器无温度交叉四道闸门，并把<b>氢中氧</b>纳入安全总标志（此前缺项）；任一不成立即判无效，LCOH 与运行策略输出「不可行」。</li>
+        <li>手动覆盖单体电压时仍显示曲线极化分解，并新增「曲线单体电压」「手动 − 曲线(mV)」与「可行性校核」行；0.5 V 由原先给出 LCOH 35.33 元/kg 改为<b>不可行</b>。</li>
+        <li>安全阈值改为具名常量（氢中氧 2 vol%、氧中氢联锁 4 vol%、温度 85 ℃），面板与联锁卡同源显示；<code>PheatExt</code> 改按周期末口径返回。</li>
+      </ul>
+      <h5>3. 流程图修正</h5>
+      <ul>
+        <li><b>氢侧 AT</b> 由纯化后产品氢管移到氢侧分离器气相空间，<b>氧侧 AT</b> 由放空线移到氧侧分离器气相空间，与计算对象（纯化前粗氢 / 粗氧）一致。</li>
+        <li><b>PDT 氧侧取压点</b>由分离器底部液相区移到顶部气相空间，两端均按气相取压。</li>
+        <li><b>AIT</b>（纯水电导率）由纯水箱气相移到液相；<b>TIC 设定值</b>随操作温度联动（不再硬编码 70 ℃）。</li>
+        <li>新增<b>冷却塔补水管线</b>；分离水回用虚线改用纯水色并在图例增加「分离水回用（虚线）」；图签升版 <b>V2.5 / 2026-12-05</b>。</li>
+      </ul>
+      <h5>4. 文档与帮助同步</h5>
+      <ul>
+        <li><code>pem-calc-logic.html</code> 更新 Nernst 液相水活度、能量闭合、产氧口径、可行性闸门与默认工况全部数值。</li>
+        <li>页面「计算逻辑说明」弹窗与导出设计文档的公式、默认值同步。</li>
+      </ul>
+
+      <h4>V2.4 · 历史更新（2026-11-12）</h4>
       <h5>1. BOL / EOL / 平均 全链标注</h5>
       <ul>
         <li><b>流程图气泡</b>：电源（直流电压/功率 BOL、电源输入 EOL）、辅机（EOL / 系统效率与电能单耗 BOL）、水系统（循环水量/换热需求/原水/冷却补水 EOL）、换热器（EOL）、泵与风机（EOL）、电堆（单体电压/直流功率/反应产热 BOL）。</li>
@@ -2598,20 +2657,24 @@ V_cell   = V_rev(T,P) + η_act(j,T) + η_ohm(j,T)    单体电压（极化曲线
 V_stack  = V_cell × N                 直流电压
 P_stack  = V_stack × I / 1000         直流功率（kW）</pre>
       <p><b>单体电压默认由极化曲线解算</b>：输入栏「单体电压」填 <code>0</code> 即走曲线（推荐）；填非 0 值则原样采用，作为<strong>手动覆盖</strong>（可强制实测电压）。</p>
-      <pre>V_rev = 1.23 − 0.9e-3×(T−25) + (R·T_k/(2F))·ln(P_H2·P_O2^0.5/P_H2O)   可逆电压
+      <pre>V_rev = 1.23 − 0.9e-3×(T−25) + (R·T_k/(2F))·ln(p_H2·p_O2^0.5/a_H2O)   可逆电压
 η_act = a×log10(j/j0)     a = 0.05 V/decade，j0 = 2e-5 A/cm²（常量，非输入）
 η_ohm = j×ASR(T)          ASR(T) = ASR70×exp(Er×(1/(T+273.15) − 1/343.15))
-                          ASR70 = 输入参数「面积比电阻@70℃」，Er = 1600 K</pre>
-      <p>默认工作点 j = 2.0 A/cm²、T = 70 ℃、P_H2 = 30 bar、P_O2 = 29.8 bar 下：V_rev ≈ 1.2817 V、η_act = 0.250 V、η_ohm ≈ 0.320 V，<b>V_cell ≈ 1.85 V</b>。温度每升高 10 K 单体电压约下降 51 mV（70→85 ℃ 实测平均约 −5.1 mV/K）。这比 PEM 常见的约 −20~−25 mV/10 K 更强，因为此处可逆电压与欧姆电阻都随温度下降。</p>
+                          ASR70 = 输入参数「面积比电阻@70℃」，Er = 1600 K
+p_H2 = P_H2 − p_H2O，p_O2 = P_O2 − p_H2O      有效分压（p_H2O = p_sat 为气相水蒸气分压）
+a_H2O = 1                                    液相水活度（PEM 阳极进纯水）</pre>
+      <p><b>反应商分母取液相水活度 <code>a_H2O = 1</code></b>，与 1.23 V 液态水标准电位配套；气相水蒸气分压 <code>p_H2O</code> 只用于气相带水计算，不进反应商。气体总压不高于 <code>p_H2O</code> 时气相不再成立，直接判为无效工况。</p>
+      <p>默认工作点 j = 2.0 A/cm²、T = 70 ℃、P_H2 = 30 bar、P_O2 = 29.8 bar 下：V_rev ≈ 1.2646 V、η_act = 0.250 V、η_ohm ≈ 0.320 V，<b>V_cell ≈ 1.835 V</b>。温度每升高 10 K 单体电压约下降 51 mV（70→85 ℃ 实测平均约 −5.1 mV/K）。这比 PEM 常见的约 −20~−25 mV/10 K 更强，因为此处可逆电压与欧姆电阻都随温度下降。</p>
 
       <h5>2.2 法拉第定律：产氢 / 产氧</h5>
       <pre>n_H2,th = I × N / (2F)                理论产氢（mol/s）
 n_H2    = n_H2,th × η_F               实际产氢（mol/s）
-n_O2    = n_H2,th / 2                 理论产氧（mol/s）
+n_O2,th = n_H2,th / 2                 理论产氧（mol/s）
+n_O2    = max(0, n_O2,th − n_窜,O2)   净产氧（扣除窜到氢侧的氧）
 
 m_H2  = n_H2 × 2.016                  产氢质量流量（g/s）；×3.6 得 kg/h
 V_H2  = n_H2 × 22.414 × 3.6           产氢体积流量（Nm³/h）
-V_O2  = n_O2 × 22.414 × 3.6           产氧体积流量（Nm³/h）</pre>
+V_O2  = n_O2 × 22.414 × 3.6           净产氧体积流量（Nm³/h）</pre>
       <p>反应为 <code>阳极 2H₂O → O₂ + 4H⁺ + 4e⁻</code>、<code>阴极 2H⁺ + 2e⁻ → H₂</code>。每生成 1 mol H₂ 需 2 mol 电子、消耗 1 mol 水，并生成 0.5 mol O₂。<code>F = 96485 C/mol</code>。</p>
       <p><strong>法拉第效率 η_F 由互窜量反推（随负荷变化）</strong>：<code>η_F = 1 − 2·i_x/j</code>，其中 <code>i_x</code> 取输入参数「膜氢氧互窜电流密度」、<code>j</code> 为「电流密度」。系数 2 的来由：氧侧回窜的 O₂ 在氢侧按 <code>2H₂+O₂→2H₂O</code> 额外消耗 2 倍 H₂，故总氢损失 = <code>n窜,H₂ + 2·n窜,O₂ = 2·n窜,H₂</code>。负荷越低 → <code>j</code> 越小 → <code>i_x/j</code> 越大 → η_F 越低，即低负荷下的额外电耗与「氧中氢浓度」升高同源。输入参数「法拉第效率」非 0 时按输入值手动覆盖。</p>
       <blockquote>默认工况（i_x = 2 mA/cm²、j = 2.0 A/cm²）η_F = 99.8 %；电流密度降至 0.2 A/cm²（约 10 % 负荷）时 η_F = 98 %，降至 0.04 A/cm² 时 η_F = 90 %。此前把 η_F 固定为 98 % 与「恒定窜气量」的互窜模型自相矛盾——负荷越低、窜气占产气比例越大。</blockquote>
@@ -2620,10 +2683,10 @@ V_O2  = n_O2 × 22.414 × 3.6           产氧体积流量（Nm³/h）</pre>
       <pre>η_HHV = 1.481 / V_cell × 100 %         基于高热值（HHV 热中性电压 1.481 V）
 η_LHV = 1.254 / V_cell × 100 %         基于低热值（LHV 热中性电压 1.254 V）
 
-Q_heat   = P_stack × (V_cell − 1.481) / V_cell      反应废热（kW）
 P_H2_HHV = P_stack × (1.481 / V_cell) × η_F         产品氢 HHV 功率（kW）
-P_H2_LHV = P_stack × (1.254 / V_cell) × η_F         产品氢 LHV 功率（kW）</pre>
-      <blockquote><b>关键判据</b>：1.481 V 是 HHV 口径的热中性电压，对应 <code>ΔH_HHV = 285.83 kJ/mol</code>。单体电压<strong>高于</strong> 1.481 V 时电解槽净放热，必须由冷却水带走；低于该值则净吸热。工程上单体电压通常在 1.7~2.0 V，因此 PEM 电解槽<strong>始终处于放热状态</strong>——这与燃料电池的产热逻辑同源，但热源集中在高电位区。</blockquote>
+P_H2_LHV = P_stack × (1.254 / V_cell) × η_F         产品氢 LHV 功率（kW）
+Q_heat   = P_stack − P_H2_HHV                      反应废热（能量闭合，kW）</pre>
+      <blockquote><b>能量闭合</b>：互窜损失的那部分电能同样转化为热，不能按 η_F = 100 % 计，故反应热 = 电堆直流输入 − 产品氢 HHV 化学功率。<b>关键判据</b>：1.481 V 是 HHV 口径的热中性电压，对应 <code>ΔH_HHV = 285.83 kJ/mol</code>。单体电压<strong>高于</strong> 1.481 V 时电解槽净放热，必须由冷却水带走；低于该值则净吸热。工程上单体电压通常在 1.7~2.0 V，因此 PEM 电解槽<strong>始终处于放热状态</strong>——这与燃料电池的产热逻辑同源，但热源集中在高电位区。</blockquote>
 
       <h4>三、水系统</h4>
 
@@ -2787,7 +2850,8 @@ LCOH(策略) = (固定成本 + 年电费) × 10000 / 年产品氢量     固定�
         <tr><th>校核项</th><th>判据</th><th>超限后果 / 措施</th></tr>
         <tr><td>氢氧压差</td><td>|P_H2 − P_O2| ≤ 限值（默认 0.3 bar）</td><td>膜击穿、氢氧互窜 → 双侧等压运行 + 三重保护</td></tr>
         <tr><td>氧中氢</td><td>≥2 vol% 报警；≥4 vol% 联锁</td><td>氧气侧含氢。4 vol% 为氢的爆炸下限，须立即切断电源并吹扫置换</td></tr>
-        <tr><td>氢中氧</td><td>≥2 vol% 报警</td><td>氢气侧含氧（纯化前粗氢），判断质子交换膜是否泄漏，超限停车；产品氢的氧杂质要求为 ppm 级，两者不可混淆</td></tr>
+        <tr><td>氢中氧</td><td>≥2 vol% 报警</td><td>氢气侧含氧（纯化前粗氢，按理论窜氧上限作保守筛分），判断质子交换膜是否泄漏，超限停车；产品氢的氧杂质要求为 ppm 级，两者不可混淆</td></tr>
+        <tr><td>可行性闸门</td><td>V_cell ≥ V_rev；气体压力 &gt; 水蒸气分压；j ≥ j0；换热器无温度交叉</td><td>任一不成立即判无效工况，LCOH 与运行策略输出「不可行」，不再给出经济性与调度结果</td></tr>
         <tr><td>电解槽温度</td><td>≤85 ℃（推荐 60~80 ℃）</td><td>加速膜降解与催化剂（Ir）溶解</td></tr>
         <tr><td>纯水电阻率</td><td>≥18.2 MΩ·cm（25 ℃）</td><td>金属离子毒化膜与催化剂，电压升高</td></tr>
         <tr><td>换热器流速</td><td>0.3~1.0 m/s</td><td>过低易结垢，过高压降与冲刷腐蚀大</td></tr>
@@ -9853,15 +9917,24 @@ function satVaporP(T){
    ASR70 取自输入参数 pemASR70。返回 {V,Vrev,etaAct,etaOhm,asr}；
    非法工况（j≤0、T≤0、压力≤0、饱和蒸汽压≤0）返回 V=NaN，由调用方回退。 */
 const PEM_A_TAFEL = 0.05, PEM_J0 = 2e-5, PEM_ER = 1600;
+/* 安全阈值（具名常量，面板与联锁卡同源；氧中氢目标另由输入参数 pemH2InO2Lim 给定） */
+const PEM_O2_IN_H2_LIM = 2;      // 氢中氧报警限值 vol%（保守筛分值）
+const PEM_H2_IN_O2_TRIP = 4;     // 氧中氢联锁限值 vol%（氢在氧中的爆炸下限）
+const PEM_TEMP_LIM     = 85;     // 电解槽工作温度上限 ℃
 function pemCellVoltageCurve(j, T, PH2, PO2){
   const none = { V:NaN, Vrev:NaN, etaAct:NaN, etaOhm:NaN, asr:NaN };
   if(!(j>0) || !(T>0) || !(PH2>0) || !(PO2>0)) return none;
   const Tk   = T + 273.15;
-  const pH2O = satVaporP(T)/100;                         // kPa → bar（饱和蒸汽压）
+  const pH2O = satVaporP(T)/100;                         // kPa → bar（气相水蒸气分压）
   if(!(pH2O>0) || !isFinite(pH2O)) return none;
-  const pH2eff = Math.max(1e-6, PH2 - pH2O);
-  const pO2eff = Math.max(1e-6, PO2 - pH2O);
-  const Vrev   = 1.23 - 0.9e-3*(T-25) + (R_GAS*Tk/(2*F))*Math.log(pH2eff*Math.pow(pO2eff,0.5)/pH2O);
+  /* 气体总压不高于水蒸气分压时气相不再成立，直接判为无效工况 */
+  if(!(PH2>pH2O) || !(PO2>pH2O)) return none;
+  const pH2eff = PH2 - pH2O;
+  const pO2eff = PO2 - pH2O;
+  /* Nernst 反应商分母取液相水活度（PEM 阳极进纯水，a_w = 1），与 1.23 V 液态水标准电位配套；
+     气相水蒸气分压只用于气相带水计算，不进反应商。 */
+  const aw   = 1;
+  const Vrev = 1.23 - 0.9e-3*(T-25) + (R_GAS*Tk/(2*F))*Math.log(pH2eff*Math.pow(pO2eff,0.5)/aw);
   const etaAct = PEM_A_TAFEL*Math.log10(j/PEM_J0);
   const asr    = gi('pemASR70')*Math.exp(PEM_ER*(1/Tk - 1/343.15));
   const etaOhm = j*asr;
@@ -9886,10 +9959,12 @@ function calcPem(vcellOv, jOv){
   /* ---- 单体电压：默认由极化曲线 f(j,T,P) 求取；输入非 0 时作为手动覆盖原样使用 ---- */
   const VcellIn = gi('pemCellVoltage');
   const pol     = pemCellVoltageCurve(j, opT, gi('pemH2Pressure'), gi('pemO2Pressure'));
-  const useCurve= !(VcellIn>0) && pol.V>0 && isFinite(pol.V);
+  const polOk   = pol.V>0 && isFinite(pol.V);
+  const useCurve= !(VcellIn>0) && polOk;
   const Vcell   = vcellOverride>0 ? vcellOverride
                 : (VcellIn>0) ? VcellIn : (useCurve ? pol.V : 0);
-  const polV    = useCurve ? pol : { V:0, Vrev:0, etaAct:0, etaOhm:0, asr:0 };
+  /* 极化分解始终取曲线结果：手动覆盖时用于对照与 V_cell ≥ V_rev 校核 */
+  const polV    = polOk ? pol : { V:NaN, Vrev:NaN, etaAct:NaN, etaOhm:NaN, asr:NaN };
   const vSource = (VcellIn>0) ? '手动覆盖' : (useCurve ? '极化曲线' : '无效工况');
 
   /* ---- 膜氢氧互窜：以跨界电流密度表征（工程可测量）；须先算，供法拉第效率反推 ----
@@ -9917,17 +9992,20 @@ function calcPem(vcellOv, jOv){
   const nH2th   = I*N/(2*F);                 // 理论产氢 mol/s
   const nH2     = nH2th*etaF/100;            // 实际产氢 mol/s
   const nO2th   = nH2th/2;                   // 理论产氧 mol/s
-  const nO2     = Math.max(0, nO2th - nCrossH2/2); // 净产氧：扣除氢窜氧后按 2H2+O2→2H2O 消耗的 O2
+  /* 净产氧：扣除窜到氢侧的氧（质量闭合）；窜氢按「以气体形式进入氧侧」计（计入氧中氢），
+     不再重复扣除其复合消耗的 O₂ —— 与碱性页 V1.2 口径一致 */
+  const nO2     = Math.max(0, nO2th - nCrossO2);
   const etaHHV  = Vcell>0 ? VTHN/Vcell*100 : 0;
   const etaLHV  = Vcell>0 ? VLHV/Vcell*100 : 0;
-  /* 热平衡有符号计算：>0 放热、<0 吸热（需外部加热）。冷却水/风机/换热器只按「需带走的热量」
-     计算，故对 Qheat 钳位到 0：否则吸热工况会出现负流量、负泵功、负风机功耗与负换热面积，
-     把系统输入功率与换热面积都算小。 */
-  const QheatRaw= Vcell>0 ? Pstack*(Vcell-VTHN)/Vcell : 0;                  // kW 有符号热负荷
+  const PH2_HHV = Vcell>0 ? Pstack*(VTHN/Vcell)*(etaF/100) : 0;             // kW
+  const PH2_LHV = Vcell>0 ? Pstack*(VLHV/Vcell)*(etaF/100) : 0;             // kW
+  /* 能量闭合：反应热 = 电堆直流输入 − 产品氢 HHV 化学功率；
+     互窜损失的那部分电能同样转化为热，不能按 η_F = 100% 计。
+     热平衡有符号计算：>0 放热、<0 吸热（需外部加热）。冷却水/风机/换热器只按「需带走的热量」
+     计算，故对 Qheat 钳位到 0：否则吸热工况会出现负流量、负泵功、负风机功耗与负换热面积。 */
+  const QheatRaw= Vcell>0 ? Pstack - PH2_HHV : 0;                            // kW 有符号热负荷
   const Qheat   = Math.max(0, QheatRaw);                                    // kW 需带走的热量（已钳位）
   const PheatExt= Math.max(0, -QheatRaw);                                   // kW 吸热工况外部加热（按电加热等效计入输入）
-  const PH2_HHV = Vcell>0 ? Pstack*(VTHN/Vcell)*(etaF/100) : 0;             // kW
-  const PH2_LHV = Vcell>0 ? Pstack*(VLHV/Vcell)*(etaF/100) : 0;
   const mH2     = nH2*2.016;                 // g/s
   const mH2kgh  = mH2*3.6;
   const vH2     = nH2*VMOL*3.6;              // Nm³/h
@@ -9975,12 +10053,19 @@ function calcPem(vcellOv, jOv){
 
   /* ---- 互窜浓度：窜气量见上方「膜氢氧互窜」段；体积分数 ≈ 摩尔分数 ---- */
   const h2InO2   = (nO2+nCrossH2)>0 ? nCrossH2/(nO2+nCrossH2)*100 : 0;   // vol%
+  /* 氢中氧按「理论窜氧上限」计（保守筛分值）：窜氧在氢侧大部分被催化复合，
+     实测值会明显低于该上限，仅用于膜完整性报警 */
   const o2InH2   = (nH2+nCrossO2)>0 ? nCrossO2/(nH2+nCrossO2)*100 : 0;   // vol%
   const h2InO2Lim = Math.max(0.001, gi('pemH2InO2Lim') || 2);
   const h2O2Safe = h2InO2 < h2InO2Lim;
+  const o2H2Safe = o2InH2 < PEM_O2_IN_H2_LIM;
   const dpSafe   = dP <= dpLim;
-  const tempSafe = opT <= 85;
-  const safe     = h2O2Safe && dpSafe && tempSafe;
+  const tempSafe = opT <= PEM_TEMP_LIM;
+  /* 热力学 / 工况可行性闸门：任一不成立即判无效，不再输出经济性与调度结果 */
+  const pH2Obar  = pSat/100;                                            // bar
+  const pressSafe= PH2b>pH2Obar && PO2b>pH2Obar;
+  const jSafe    = j >= PEM_J0;
+  const vrevSafe = polOk && Vcell>0 && Vcell >= polV.Vrev - 1e-9;
 
   /* ---- 换热器（板式） ---- */
   const Thi = opT + dTw/2, Tho = opT - dTw/2;       // 热侧（纯水）进/出：工作温度按槽内平均温度定义
@@ -10008,6 +10093,11 @@ function calcPem(vcellOv, jOv){
   const ReCold= uCold>0 ? rhoW(Tcold)*uCold*Deq/muW(Tcold) : 0;
   const dpHot = (Lch/Deq)*0.15*(rhoW(opT)*uHot*uHot/2)     + 1.5*(rhoW(opT)*uHot*uHot/2);    // Pa
   const dpCold= (Lch/Deq)*0.18*(rhoW(Tcold)*uCold*uCold/2) + 1.5*(rhoW(Tcold)*uCold*uCold/2);
+
+  /* ---- 安全总标志：安全联锁 + 可行性闸门（含换热器温度交叉） ---- */
+  const crossSafe = !cross;
+  const safe = h2O2Safe && o2H2Safe && dpSafe && tempSafe
+            && pressSafe && jSafe && vrevSafe && crossSafe;
 
   /* ---- 电源 / 辅机 / 能效 ---- */
   const rectEff  = gi('pemRectEff')/100;
@@ -10115,11 +10205,15 @@ function calcPem(vcellOv, jOv){
     st:{I, Vstack, Pstack, nH2th, nH2, nO2, etaHHV, etaLHV, Qheat:QheatRaw, QheatDis:Qheat,
         PH2_HHV, PH2_LHV,
         mH2kgh, vH2, vO2, Vcell, N, etaF, vEtaF,
-        Vrev:polV.Vrev, etaAct:polV.etaAct, etaOhm:polV.etaOhm, asr:polV.asr, vSource},
+        Vrev:polV.Vrev, etaAct:polV.etaAct, etaOhm:polV.etaOhm, asr:polV.asr, vSource,
+        polOk, vCellCurve: polOk ? pol.V : NaN},
     wt: siz ? siz.wt : wtSnap,
     gs:{vH2Pro, vH2Loss, PH2b, PO2b, dP, dpLim, h2WaterKgh, o2WaterKgh, liqRecover, sepEff, purifRec,
         pSat, h2VapR, o2VapR, h2InO2, o2InH2,
-        nO2th, liquidLoss, coolMakeupKgh, purity, purityFactor, purityWarn, h2O2Safe, dpSafe, tempSafe, safe, h2InO2Lim},
+        nO2th, liquidLoss, coolMakeupKgh, purity, purityFactor, purityWarn,
+        h2O2Safe, o2H2Safe, dpSafe, tempSafe, safe, h2InO2Lim,
+        pressSafe, jSafe, vrevSafe, crossSafe,
+        o2InH2Lim: PEM_O2_IN_H2_LIM, h2InO2Trip: PEM_H2_IN_O2_TRIP, tempLim: PEM_TEMP_LIM},
     hx: hxSel,
     pw:{I: pwSel.I, Vstack: pwSel.Vstack, Pstack: pwSel.Pstack, Prect: pwSel.Prect,
         P_pump: pwSel.P_pump, P_cpump: pwSel.P_cpump, P_fan: pwSel.P_fan, P_purif: pwSel.P_purif,
@@ -10130,7 +10224,7 @@ function calcPem(vcellOv, jOv){
         degRate, dvPerYear, dvCycle, VcellEnd, VcellAvg, PsysAnnual, avgKWhKg, avgCostKg,
         unitInvest, capexWan, discRate, lifeYr, omRate, stackCycle, stackCostR, crf,
         capexAnnual, omAnnual, stackAnnual, waterAnnual, laborAnnual, totalAnnual, lcoh, elecShare, nRepl,
-        PheatExt, safe}
+        PheatExt: pwSel.PheatExt, safe}
   };
 }
 
@@ -10621,9 +10715,9 @@ E('text',{x:1455, y:430,'text-anchor':'end', fill:'#c7d2fe','font-size':10}).tex
 /* 氢侧分离水回用示意：虚线自分离器左下角引出，从 pd_h2 气泡左侧下探，在纯水循环泵右侧上行后水平接纯水箱 */
 (function(){
   E('path',{d:'M1100,530 L1088,530 L1088,670 L450,670 L450,487 L270,487',
-    fill:'none', stroke:'#67e8f9','stroke-width':1.8,'stroke-dasharray':'7 5',
-    opacity:0.6,'marker-end':'url(#pemAhC)'});
-  E('text',{x:980, y:660, fill:'#67e8f9','font-size':9, opacity:0.9}).textContent = '分离水回用';
+    fill:'none', stroke:'#06b6d4','stroke-width':1.8,'stroke-dasharray':'7 5',
+    opacity:0.7,'marker-end':'url(#pemAhC)'});
+  E('text',{x:980, y:660, fill:'#a5f3fc','font-size':9, opacity:0.9}).textContent = '分离水回用';
 })();
 
 /* ===== 热管理与冷却系统 ===== */
@@ -10653,6 +10747,9 @@ pipe('M680,770 L920,770', 'pipe-coolant', 'flow-coolant');
   });
   rotary(1030, 808, 24, '#1c0a0a', '#fca5a5', 5);
 })();
+/* 冷却塔补水线：自图右侧进入冷却塔 */
+pipe('M1225,745 L1140,745', 'pipe-water', 'flow-water');
+E('text',{x:1182, y:738,'text-anchor':'middle', fill:'#a5f3fc','font-size':9}).textContent = '补水';
 /* 冷却塔 → 冷却水泵：直接一条直线 */
 pipe('M920,800 L780,800', 'pipe-coolant', 'flow-coolant');
 rotary(760, 800, 20, '#3a1515', '#f87171', 6);
@@ -10673,26 +10770,27 @@ E('text',{x:840, y:738,'text-anchor':'middle', fill:'#fca5a5','font-size':10}).t
 
 /* ===== 仪表与控制阀（与计算逻辑的安全/控制口径对应） ===== */
 /* 纯水：水箱电阻率 AIT、循环泵出口流量 FI */
-instrTag(292, 462, 'AIT');
-dashedLeader(282, 462, 272, 462);
+instrTag(292, 512, 'AIT');
+dashedLeader(282, 512, 272, 512);
 instrTag(410, 598, 'FI');
 dashedLeader(410, 608, 410, 619);
 /* 冷却水温度控制：TIC + 控制阀（维持电解槽工作温度） */
 valveSym(900, 800, false);
 instrTag(900, 756, 'TIC');
 dashedLeader(900, 766, 900, 792);
-E('text',{x:900, y:738,'text-anchor':'middle', fill:'#7dd3fc','font-size':8}).textContent = '70 ℃';
-/* 氧侧：放空压力控制 PCV + 氧中氢分析 AT */
+const pemTicTxt = E('text',{x:900, y:738,'text-anchor':'middle', fill:'#7dd3fc','font-size':8});
+pemTicTxt.textContent = '70 ℃';
+/* 氧侧：放空压力控制 PCV；氧中氢分析 AT 接氧侧分离器气相空间（纯化前粗氧） */
 valveSym(950, 64, false);
-instrTag(1000, 84, 'AT');
-dashedLeader(990, 80, 967, 67);
-/* 氢侧：产品氢压力控制 PCV + 氢中氧分析 AT */
+instrTag(840, 72, 'AT');
+dashedLeader(840, 82, 840, 90);
+/* 氢侧：产品氢压力控制 PCV；氢中氧分析 AT 接氢侧分离器气相空间（纯化前粗氢） */
 valveSym(1435, 445, false);
-instrTag(1415, 470, 'AT');
-dashedLeader(1415, 460, 1420, 449);
+instrTag(1085, 420, 'AT');
+dashedLeader(1095, 420, 1100, 420);
 /* 氢氧差压变送器 PDT：两端分别接氧侧与氢侧分离器气相空间 */
 instrTag(1065, 320, 'PDT');
-dashedLeader(1055, 313, 972, 252);
+dashedLeader(1055, 313, 970, 150);
 dashedLeader(1075, 327, 1098, 390);
 
 /* ---------------- 5. 数据气泡 ---------------- */
@@ -10762,8 +10860,8 @@ function pemSet(id, lines, tips, lhIn){
     + '<div class="tb-name">PEM电解槽系统流程图</div>'
     + '<div class="tb-sub">PFD · PEM Water Electrolysis</div>'
     + '<div class="tb-line"></div>'
-    + '<div class="tb-row"><span>版本</span><span>V2.4</span></div>'
-    + '<div class="tb-row"><span>日期</span><span>2026-11-12</span></div>'
+    + '<div class="tb-row"><span>版本</span><span>V2.5</span></div>'
+    + '<div class="tb-row"><span>日期</span><span>2026-12-05</span></div>'
     + '<button type="button" class="tb-ver" data-pemver="1" title="查看版本升级内容" aria-label="查看版本升级内容">?</button>'
     + '</div>';
   svg.appendChild(fo);
@@ -10774,6 +10872,7 @@ function pemSet(id, lines, tips, lhIn){
   fo.setAttribute('width',120); fo.setAttribute('height',104);
   fo.innerHTML = '<div xmlns="http://www.w3.org/1999/xhtml" class="pfd-legend">'
     + '<div class="pfd-legend-item"><span class="pfd-legend-dot" style="background:#06b6d4"></span>纯水/循环水流路</div>'
+    + '<div class="pfd-legend-item"><span class="pfd-legend-dot" style="background:#06b6d4;opacity:.6"></span>分离水回用（虚线）</div>'
     + '<div class="pfd-legend-item"><span class="pfd-legend-dot" style="background:#6366f1"></span>氢气流路</div>'
     + '<div class="pfd-legend-item"><span class="pfd-legend-dot" style="background:#38bdf8"></span>氧气流路</div>'
     + '<div class="pfd-legend-item"><span class="pfd-legend-dot" style="background:#f97316"></span>冷却水流路</div>'
@@ -10827,6 +10926,12 @@ function renderPem(){
   const r = calcPem();
   const st = r.st, wt = r.wt, gs = r.gs, hx = r.hx, pw = r.pw;
 
+  /* --- 流程图文字随参数联动 --- */
+  if(typeof pemTicTxt !== 'undefined' && pemTicTxt) pemTicTxt.textContent = F0(gi('pemOpTemp')) + ' ℃';
+  /* 极化分解可能为 NaN（无效工况）：统一显示「—」 */
+  const Fv = v => isFinite(v) ? F3(v) : '—';
+  const manNote = st.vSource === '手动覆盖' ? '（手动电压下电压不随负荷变化，仅供参考）' : '';
+
   /* --- 数据气泡 --- */
   pemSet('power', [
     `直流电流:<strong>${F0(st.I)}</strong>A`,
@@ -10853,7 +10958,7 @@ function renderPem(){
   ],[
     '辅机合计(kW) = 纯水循环泵 + 冷却水泵 + 冷却塔风机 + 纯化加热；按周期末单体电压（最恶劣工况）选型',
     '外部加热(kW) = max(0, −反应热)；吸热工况按电加热等效计入系统输入，避免 HHV 效率>100 %',
-    '系统输入功率(kW) = 制氢电源输入功率 + 辅机合计；此处为周期末选型容量，年耗电另按周期平均电压计算',
+    '系统输入功率(kW) = 制氢电源输入功率 + 辅机合计 + 外部加热；此处为周期末选型容量，年耗电另按周期平均电压计算',
     '系统效率(HHV)(%) = 产品氢 HHV 功率 / 系统输入功率 × 100；按寿命初期口径',
     '电能单耗(kWh/kgH₂) = 系统输入功率 / 产品氢质量流量(kg/h)；分母为纯化后的产品氢，分子为寿命初期口径',
     '电能单耗(kWh/Nm³) = 系统输入功率 / 产品氢流量(Nm³/h)；行业典型 4.5~5.5'
@@ -10883,7 +10988,7 @@ function renderPem(){
     `氧侧压力:<strong>${F1(gs.PO2b)}</strong>bar`,
     `分离效率:<strong>${F0(gs.sepEff*100)}</strong>%`
   ],[
-    '理论产氧流量(Nm³/h) = 理论产氢量(mol/s)/2 × 22.414 × 3.6；阳极 2H₂O → O₂ + 4H⁺ + 4e⁻',
+    '净产氧流量(Nm³/h) = (理论产氢量(mol/s)/2 − 窜到氢侧的氧) × 22.414 × 3.6；阳极 2H₂O → O₂ + 4H⁺ + 4e⁻',
     '氧侧气相带水(kg/h) = 产氧量 × 饱和摩尔比 × 18.015 × 3.6；饱和摩尔比 = p_sat/(P−p_sat)',
     '氧气侧绝对压力(bar) = 输入参数「氧气侧压力」；低压运行使氧侧带水量显著增大',
     '气液分离效率(%) = 输入参数「气液分离效率」'
@@ -10965,7 +11070,7 @@ function renderPem(){
     '直流电压(V) = 单体电压(V) × 电解槽节数',
     '直流功率(kW) = 直流电流(A) × 直流电压(V) / 1000；此处为寿命初期（BOL）值，设备选型用的周期末（EOL）值见「系统功率汇总」',
     '电堆效率(HHV)(%) = HHV热中性电压1.481V / 单体电压 × 100；基于高热值口径',
-    '反应产热(kW) = 直流功率 × (单体电压 − 热中性电压1.481)/单体电压；单体电压高于1.481V即持续放热，低于1.481V为吸热（需外部加热）。此处为寿命初期口径；换热器与辅机按周期末选型值计算'
+    '反应产热(kW) = 直流功率 − 产品氢 HHV 功率（能量闭合，含电流效率损失）；单体电压高于 1.481 V 即持续放热，低于 1.481 V 为吸热（需外部加热）。此处为寿命初期口径；换热器与辅机按周期末选型值计算'
   ], 14);
 
   /* --- 计算面板 --- */
@@ -10997,7 +11102,8 @@ function renderPem(){
     ['产品氢质量(kg/h)',   F2(pw.mH2ProKgh), false, '产品氢质量 = 产氢质量(kg/h) × 氢气纯化回收率；经济性核算按交付的产品氢计，纯化损失不摊入分母'],
     ['纯化损失(Nm³/h)',    F2(gs.vH2Loss), false, '纯化损失 = 产氢流量 − 产品氢流量'],
     ['产品氢纯度(%)',      F3(gi('pemH2Purity'))+' (≥99.999 目标)', false, '纯化后产品氢纯度目标（脱氧 + 干燥后）'],
-    ['理论产氧(Nm³/h)',    F1(st.vO2),   false, '理论产氧 = 理论产氢/2 × 22.414 × 3.6；阳极 OER 反应'],
+    ['理论产氧(Nm³/h)',    F1(gs.nO2th*VMOL*3.6), false, '理论产氧 = 理论产氢/2 × 22.414 × 3.6；阳极 OER 反应'],
+    ['净产氧(Nm³/h)',      F1(st.vO2),   false, '净产氧 = (理论产氧 − 窜到氢侧的氧) × 22.414 × 3.6；窜氢按「以气体形式进入氧侧」计（计入氧中氢），不再重复扣除其复合消耗的 O₂ —— 与碱性页 V1.2 口径一致'],
     ['氢侧气相带水(kg/h)', F1(gs.h2WaterKgh), false, `氢侧带水 = 产氢量 × 饱和摩尔比 × 18.015 × 3.6；饱和摩尔比 = p_sat(${gi('pemOpTemp')}℃)/(P−p_sat)`],
     ['氧侧气相带水(kg/h)', F1(gs.o2WaterKgh), false, '氧侧带水 = 产氧量 × 饱和摩尔比 × 18.015 × 3.6；常压氧侧带水量远大于高压氢侧'],
     [`${gi('pemOpTemp')}℃饱和蒸汽压(kPa)`,F2(gs.pSat),   false, '饱和蒸汽压由操作温度的多项式拟合式计算'],
@@ -11007,12 +11113,12 @@ function renderPem(){
     ['氧侧压力(bar)',      F1(gs.PO2b),  false, '氧气侧绝对压力 = 输入参数「氧气侧压力」'],
     ['氢氧压差(bar)',      F2(gs.dP)+' / 限值 '+F2(gs.dpLim), gs.dP>gs.dpLim, '氢氧压差 = |氢侧压力 − 氧侧压力|；超限将导致膜击穿、氢氧互窜'],
     ['压差校核',           gs.dP>gs.dpLim?'超限 ✗ 需调整压力或加装差压联锁':'合格 ✓', gs.dP>gs.dpLim, '设计要求 |P_H₂ − P_O₂| ≤ 氢氧压差限值，并设置软件+硬件+机械三重保护'],
-    ['氧中氢浓度(vol%)',   F3(gs.h2InO2)+' (报警 2 / 联锁 4)', gs.h2InO2>=2, '氧中氢浓度（氧气侧含氢，干气摩尔分数，未扣水蒸气分压，偏保守）= 膜氢氧互窜量/(净产氧量+互窜量)×100；互窜量由输入「膜氢氧互窜电流密度」决定：≥2 vol% 报警、≥4 vol%（氢的爆炸下限）立即联锁停车'],
-    ['氢中氧浓度(vol%)',   F3(gs.o2InH2)+' (报警 2)',          gs.o2InH2>=2, '氢中氧浓度（氢气侧含氧，纯化前粗氢）= 膜氧窜氢量/(产氢量+互窜量)×100；≥2 vol% 报警并停车，用于判断膜是否泄漏。注意这是膜完整性指标，不是产品氢的氧杂质（产品氢要求 ppm 级）']
+    ['氧中氢浓度(vol%)',   F3(gs.h2InO2)+' (报警 '+gs.h2InO2Lim+' / 联锁 '+gs.h2InO2Trip+')', !gs.h2O2Safe, '氧中氢浓度（氧气侧含氢，干气摩尔分数，未扣水蒸气分压，偏保守）= 膜氢氧互窜量/(净产氧量+互窜量)×100；互窜量由输入「膜氢氧互窜电流密度」决定：≥报警限值报警、≥联锁限值（氢的爆炸下限）立即联锁停车'],
+    ['氢中氧浓度(vol%)',   F3(gs.o2InH2)+' (报警 '+gs.o2InH2Lim+')',          !gs.o2H2Safe, '氢中氧浓度（氢气侧含氧，纯化前粗氢）= 膜氧窜氢量/(产氢量+互窜量)×100，为理论上限（保守筛分值，窜氧在氢侧大部分被复合）；≥报警限值报警并停车，用于判断膜是否泄漏。注意这是膜完整性指标，不是产品氢的氧杂质（产品氢要求 ppm 级）']
   ].map(a=>row(a[0],a[1],a[2],a[3])).join('');
 
   document.getElementById('pem-hx-results').innerHTML = [
-    ['热负荷 Q·EOL(kW)',        F1(hx.Qheat), false, '热负荷 = 直流功率 × (单体电压 − 1.481)/单体电压；按「周期末单体电压」选型计算。1.481V 为 HHV 热中性电压。已钳位到 0：吸热工况（单体电压<1.481V）不产生负流量/负泵功/负面积，吸热量见电堆气泡'],
+    ['热负荷 Q·EOL(kW)',        F1(hx.Qheat), false, '热负荷 = 直流功率 − 产品氢 HHV 功率（能量闭合，含电流效率损失）；按「周期末单体电压」选型计算。1.481V 为 HHV 热中性电压。已钳位到 0：吸热工况（单体电压<1.481V）不产生负流量/负泵功/负面积，吸热量见电堆气泡'],
     ['热侧(纯水)进口(℃)',  F1(hx.Thi),   false, '纯水进口温度 = 工作温度 + 纯水侧温差/2（工作温度按槽内平均温度定义）'],
     ['热侧(纯水)出口(℃)',  F1(hx.Tho),   false, '纯水出口温度 = 工作温度 − 纯水侧温差/2'],
     ['冷侧(冷却水)进口(℃)',F1(hx.Tci),   false, '冷却水进口温度 = 输入参数「冷却水进口温度」'],
@@ -11036,10 +11142,16 @@ function renderPem(){
   ].map(a=>row(a[0],a[1],a[2],a[3])).join('');
 
   document.getElementById('pem-power-results').innerHTML = [
-    ['可逆电压 V_rev(V)',    F3(st.Vrev),  false, '可逆电压 = 1.23 − 0.9e-3×(T−25) + (R·T_k/(2F))·ln(P_H2·P_O2^0.5/P_H2O)；T 为工作温度(℃)，T_k = T+273.15，压力取绝压(bar)，P_H2O 为 T 下饱和蒸汽压(kPa→bar)'],
-    ['激活过电位 η_act(V)',  F3(st.etaAct), false, '激活过电位 = a×log10(j/j0)；Tafel 斜率 a = 0.05 V/decade，交换电流密度 j0 = 2e-5 A/cm²（常量，非输入），j 为电流密度(A/cm²)'],
-    ['欧姆过电位 η_ohm(V)',  F3(st.etaOhm), false, '欧姆过电位 = j×ASR(T)；ASR(T) = ASR70×exp(Er×(1/(T+273.15) − 1/343.15))，Er = 1600 K，ASR70 取输入参数「面积比电阻@70℃」'],
+    ['可逆电压 V_rev(V)',    Fv(st.Vrev),  false, '可逆电压 = 1.23 − 0.9e-3×(T−25) + (R·T_k/(2F))·ln(p_H2·p_O2^0.5/a_H2O)；T 为工作温度(℃)，T_k = T+273.15，压力取绝压(bar)；a_H2O 为液相水活度（PEM 纯水取 1），气相水蒸气分压 p_H2O 只用于气相带水、不进反应商；手动覆盖时仍显示曲线值用于对照'],
+    ['激活过电位 η_act(V)',  Fv(st.etaAct), false, '激活过电位 = a×log10(j/j0)；Tafel 斜率 a = 0.05 V/decade，交换电流密度 j0 = 2e-5 A/cm²（常量，非输入），j 为电流密度(A/cm²)'],
+    ['欧姆过电位 η_ohm(V)',  Fv(st.etaOhm), false, '欧姆过电位 = j×ASR(T)；ASR(T) = ASR70×exp(Er×(1/(T+273.15) − 1/343.15))，Er = 1600 K，ASR70 取输入参数「面积比电阻@70℃」'],
     ['单体电压('+st.vSource+')(V)', F3(st.Vcell), false, '单体电压 = V_rev + η_act + η_ohm，由电流密度 j、温度 T 与氢氧压力解算；若输入「单体电压」非 0 则直接采用该值（手动覆盖，不再走曲线）'],
+    ...(st.vSource==='手动覆盖' && st.polOk ? [
+      ['曲线单体电压(V)', F3(st.vCellCurve), false, '按极化曲线解算的单体电压（未手动覆盖时的值），用于与手动值对照'],
+      ['手动 − 曲线(mV)', F1((st.Vcell-st.vCellCurve)*1000), !gs.vrevSafe, '手动覆盖值与曲线值之差；手动值低于 V_rev 时判为无效工况']
+    ] : []),
+    ['可行性校核', (()=>{ const f=[]; if(!gs.vrevSafe) f.push('V_cell 低于 V_rev'); if(!gs.pressSafe) f.push('气体压力≤水蒸气分压'); if(!gs.jSafe) f.push('j 低于 j0'); if(!gs.crossSafe) f.push('换热器温度交叉'); return f.length ? f.join('、') : '通过 ✓'; })(),
+      !(gs.vrevSafe&&gs.pressSafe&&gs.jSafe&&gs.crossSafe), '热力学/工况可行性闸门：V_cell≥V_rev、气体压力高于水蒸气分压、j≥j0、换热器无温度交叉；任一不成立即判无效，LCOH 与运行策略不可用'],
     ['系统电化学效率 (HHV)(%)', F1(etaHHVv(r)), false, '基于高热值：效率 = 1.481V/单体电压；1.481V 为水的 HHV 热中性电压'],
     ['系统电化学效率 (LHV)(%)', F2(st.etaLHV), false, '基于低热值：效率 = 1.254V/单体电压'],
     ['电解槽直流功率·EOL(kW)',   F1(pw.Pstack), false, '直流功率 = 直流电流 × 直流电压 / 1000；按周期末单体电压计算（选型），寿命初期为 '+F1(st.Pstack)+' kW'],
@@ -11049,7 +11161,7 @@ function renderPem(){
     ['冷却塔风机·EOL(kW)',       F2(pw.P_fan),  false, '风机 = 全压 × 风量 / 效率；风量由废热与空气温升求得'],
     ['纯化加热·EOL(kW)',         F2(pw.P_purif),false, '纯化加热 = 直流功率 × 纯化加热占比'],
     ['辅机合计·EOL(kW)',         F2(pw.bopTotal), false, '辅机合计 = 纯水循环泵 + 冷却水泵 + 通风机 + 纯化加热'],
-    ['系统输入功率·EOL(kW)',     F1(pw.Psys),   false, '系统输入 = 制氢电源输入 + 辅机合计；按周期末单体电压选型（额定容量）'],
+    ['系统输入功率·EOL(kW)',     F1(pw.Psys),   false, '系统输入 = 制氢电源输入 + 辅机合计 + 外部加热；按周期末单体电压选型（额定容量）'],
     ['系统效率·BOL (HHV)(%)',    F1(pw.etaSysHHV), false, '系统效率 = 产品氢 HHV 功率 / 系统输入功率（按寿命初期口径）'],
     ['系统效率·BOL (LHV)(%)',    F1(pw.etaSysLHV), false, '系统效率 = 产品氢 LHV 功率 / 系统输入功率（按寿命初期口径）'],
     ['电能单耗·BOL(kWh/kgH₂)',   F2(pw.kWhKg),  false, '电能单耗 = 系统输入功率(寿命初期) / 产品氢质量流量(kg/h)；分母为纯化后的产品氢，与 LCOH 分母一致'],
@@ -11075,7 +11187,7 @@ function renderPem(){
     ['理论最低电耗(kWh/kg)', F1(LHV_KWH_KG)+' (LHV) / '+F1(HHV_KWH_KG)+' (HHV)', false, '氢的 LHV=33.33 kWh/kg、HHV=39.41 kWh/kg，为电耗理论下限'],
     ['冷却塔空气流量·EOL(m³/h)', F0(pw.Vair),   false, '空气流量 = 废热×3600/(空气定压比热 × 空气温升)/空气密度'],
     ['氢氧压差校核(bar)',    F2(gs.dP)+' / ≤'+F2(gs.dpLim), gs.dP>gs.dpLim, '压差超限需调整氢/氧侧压力设定或加装差压联锁保护'],
-    ['电解槽温度校核(℃)',   F1(gi('pemOpTemp'))+' / ≤85', gi('pemOpTemp')>85, '温度过高加速膜降解与催化剂溶解；典型控制 60~80℃'],
+    ['电解槽温度校核(℃)',   F1(gi('pemOpTemp'))+' / ≤'+gs.tempLim, gi('pemOpTemp')>gs.tempLim, '温度过高加速膜降解与催化剂溶解；典型控制 60~80℃'],
     ['纯水电阻率校核',      '≥18.2 MΩ·cm', false, '在线监测循环水电导率，超限需再生混床并降功率运行'],
     ['安全联锁要求',         'SIL2 独立于主控', false, '氢中氧/氧中氢、氢氧压差、系统超压、超温、冷却水断流、液位异常均须联锁停车']
   ].map(a=>row(a[0],a[1],a[2],a[3])).join('');
@@ -11107,7 +11219,7 @@ function renderTables(){
       + '<div class="pfd-pow-row"'+ta('风机 = 全压 × 风量 / 效率；风量由废热与空气温升求得')+'><span>冷却塔风机·EOL</span><span>'+F2(pw.P_fan)+' kW</span></div>'
       + '<div class="pfd-pow-row"'+ta('纯化加热 = 直流功率 × 纯化加热占比')+'><span>纯化加热·EOL</span><span>'+F2(pw.P_purif)+' kW</span></div>'
       + '<div class="pfd-pow-row pfd-pow-group"'+ta('辅机合计 = 纯水循环泵 + 冷却水泵 + 冷却塔风机 + 纯化加热')+'><span>辅机合计·EOL</span><span>'+F2(pw.bopTotal)+' kW</span></div>'
-      + '<div class="pfd-pow-row pfd-pow-sys"'+ta('系统输入 = 制氢电源输入 + 辅机合计')+'><span>系统输入功率·EOL</span><span>'+F1(pw.Psys)+' kW</span></div>'
+      + '<div class="pfd-pow-row pfd-pow-sys"'+ta('系统输入 = 制氢电源输入 + 辅机合计 + 外部加热')+'><span>系统输入功率·EOL</span><span>'+F1(pw.Psys)+' kW</span></div>'
       + '<div class="pfd-pow-row"'+ta('产品氢流量 = 实际产氢(mol/s)×22.414×3.6 × 纯化回收率；实际产氢 = 理论产氢 × 法拉第效率')+'><span>产品氢量</span><span>'+F1(pw.vH2Pro)+' Nm³/h</span></div>'
       + '<div class="pfd-pow-row"'+ta('产氢质量 = 实际产氢(mol/s)×2.016×3.6；纯化前粗氢')+'><span>产氢质量（粗氢）</span><span>'+F1(st.mH2kgh)+' kg/h</span></div>'
       + '<div class="pfd-pow-row pfd-pow-sys"'+ta('电能单耗(kWh/kg) = 系统输入功率 / 产品氢质量流量(kg/h)；kWh/Nm³ = 系统输入功率 / 产品氢流量(Nm³/h)；行业典型 4.5~5.5')+'><span>电能单耗(BOL)</span><span>'+F2(pw.kWhKg)+' kWh/kg</span></div>'
@@ -11121,11 +11233,12 @@ function renderTables(){
     c.innerHTML =
       '<div class="pn-head">控制与安全联锁</div>'
       + '<div class="pn-row"'+ta('氢氧压差 = |氢侧压力 − 氧侧压力|；设计要求 |P_H₂ − P_O₂| ≤ 氢氧压差限值，超限将导致膜击穿与氢氧互窜，须设置软件+硬件+机械三重保护')+'><span>氢氧压差</span><span class="pn-v '+(ok?'ok':'warn')+'">'+F2(gs.dP)+' bar / ≤'+F2(gs.dpLim)+'</span></div>'
-      + '<div class="pn-row"'+ta('电解槽工作温度；限值 ≤85 ℃（过高会加速膜降解与催化剂溶解），推荐控制 60~80 ℃')+'><span>电解槽温度</span><span class="pn-v '+(tOK?'ok':'warn')+'">'+F1(gi('pemOpTemp'))+' ℃ / ≤85</span></div>'
-      + '<div class="pn-row"'+ta('氧中氢浓度（氧气侧含氢，干气摩尔分数，未扣水蒸气分压，偏保守）= 膜氢氧互窜量/(净产氧量+互窜量)×100，互窜量由「膜氢氧互窜电流密度」决定；≥2 vol% 报警、≥4 vol% 立即联锁停车，4% 为氢的爆炸下限(LEL)')+'><span>氧中氢</span><span class="pn-v '+(gs.h2InO2<2?'ok':'warn')+'">'+F3(gs.h2InO2)+' vol%（2 报警 / 4 联锁）</span></div>'
-      + '<div class="pn-row"'+ta('氢中氧浓度（氢气侧含氧，纯化前粗氢）= 膜氧窜氢量/(产氢量+互窜量)×100；≥2 vol% 报警并停车，用于判断膜是否泄漏。注意这是膜完整性指标，不是产品氢的氧杂质（产品氢要求 ppm 级）')+'><span>氢中氧</span><span class="pn-v '+(gs.o2InH2<2?'ok':'warn')+'">'+F3(gs.o2InH2)+' vol%（2 报警）</span></div>'
+      + '<div class="pn-row"'+ta('电解槽工作温度；限值 ≤'+gs.tempLim+' ℃（过高会加速膜降解与催化剂溶解），推荐控制 60~80 ℃')+'><span>电解槽温度</span><span class="pn-v '+(gs.tempSafe?'ok':'warn')+'">'+F1(gi('pemOpTemp'))+' ℃ / ≤'+gs.tempLim+'</span></div>'
+      + '<div class="pn-row"'+ta('氧中氢浓度（氧气侧含氢，干气摩尔分数，未扣水蒸气分压，偏保守）= 膜氢氧互窜量/(净产氧量+互窜量)×100，互窜量由「膜氢氧互窜电流密度」决定；≥报警限值报警、≥联锁限值立即联锁停车，联锁限值为氢的爆炸下限(LEL)')+'><span>氧中氢</span><span class="pn-v '+(gs.h2O2Safe?'ok':'warn')+'">'+F3(gs.h2InO2)+' vol%（'+gs.h2InO2Lim+' 报警 / '+gs.h2InO2Trip+' 联锁）</span></div>'
+      + '<div class="pn-row"'+ta('氢中氧浓度（氢气侧含氧，纯化前粗氢）= 膜氧窜氢量/(产氢量+互窜量)×100，为理论上限（保守筛分值）；≥报警限值报警并停车，用于判断膜是否泄漏。注意这是膜完整性指标，不是产品氢的氧杂质（产品氢要求 ppm 级）')+'><span>氢中氧</span><span class="pn-v '+(gs.o2H2Safe?'ok':'warn')+'">'+F3(gs.o2InH2)+' vol%（'+gs.o2InH2Lim+' 报警）</span></div>'
+      + '<div class="pn-row"'+ta('可行性闸门：V_cell≥V_rev、气体压力高于水蒸气分压、j≥j0、换热器无温度交叉；任一不成立即判无效')+'><span>可行性闸门</span><span class="pn-v '+((gs.vrevSafe&&gs.pressSafe&&gs.jSafe&&gs.crossSafe)?'ok':'warn')+'">'+((gs.vrevSafe&&gs.pressSafe&&gs.jSafe&&gs.crossSafe)?'通过 ✓':'未通过 ✗')+'</span></div>'
       + '<div class="pn-row"'+ta('PEM 必须使用超纯水，电阻率 ≥18.2 MΩ·cm（25℃）；金属离子会毒化质子交换膜与催化剂导致电压升高，需在线监测电导率并再生混床')+'><span>纯水电阻率</span><span class="pn-v">≥18.2 MΩ·cm</span></div>'
-      + (gs.safe ? '' : '<div class="pn-row"'+ta('氧中氢/氢氧压差/温度任一超限，LCOH 与调度结果视为不可用')+'><span>安全状态</span><span class="pn-v warn">超限 · 经济/调度不可用</span></div>')
+      + (gs.safe ? '' : '<div class="pn-row"'+ta('氧中氢/氢中氧/氢氧压差/温度/可行性闸门任一超限，LCOH 与调度结果视为不可用')+'><span>安全状态</span><span class="pn-v warn">超限 · 经济/调度不可用</span></div>')
       + (gs.purityWarn ? '<div class="pn-row"'+ta('产品氢纯度低于 99.999 %，产品氢量与 LCOH 已按纯度折减')+'><span>产品氢纯度</span><span class="pn-v warn">'+F3(gs.purity)+' % · 低于目标</span></div>' : '')
       + '<div class="pn-row"'+ta('安全仪表功能等级 SIL2，联锁逻辑独立于主控 PLC/DCS；氢中氧/氧中氢、氢氧压差、系统超压、超温、冷却水断流、液位异常均须联锁停车')+'><span>安全等级</span><span class="pn-v">SIL2 · 独立于主控</span></div>';
   }
@@ -11386,13 +11499,18 @@ function buildPemPrintLayout(){
   const ctlHtml = sec('八、校核结论（控制与安全联锁）', tab(ctlRows, ['校核项','数值 / 判据','结论']));
 
   /* ⑤ 极化曲线分解 */
+  const fv = v => isFinite(v) ? F3(v) : '—';
   const polRows = [
-    row2('可逆电压 V_rev',            F3(st.Vrev)+' V'),
-    row2('激活过电位 η_act',          F3(st.etaAct)+' V'),
-    row2('欧姆过电位 η_ohm',          F3(st.etaOhm)+' V'),
-    row2('面积比电阻 ASR(T)',         (Number(st.asr)||0).toFixed(4)+' Ω·cm²'),
+    row2('可逆电压 V_rev',            fv(st.Vrev)+' V'),
+    row2('激活过电位 η_act',          fv(st.etaAct)+' V'),
+    row2('欧姆过电位 η_ohm',          fv(st.etaOhm)+' V'),
+    row2('面积比电阻 ASR(T)',         isFinite(st.asr) ? st.asr.toFixed(4)+' Ω·cm²' : '—'),
     row2('单体电压 V_cell = V_rev + η_act + η_ohm', F3(st.Vcell)+' V（来源：'+st.vSource+'）')
   ];
+  if(st.vSource==='手动覆盖' && st.polOk){
+    polRows.push(row2('曲线单体电压', F3(st.vCellCurve)+' V'));
+    polRows.push(row2('手动 − 曲线', F1((st.Vcell-st.vCellCurve)*1000)+' mV'));
+  }
   const polHtml = sec('九、极化曲线分解', tab(polRows, ['项目','数值']));
 
   /* ⑥ 关键公式与常数（浓缩版） */
@@ -11404,7 +11522,9 @@ function buildPemPrintLayout(){
     '  激活过电位 η_act = a×log10(j/j0)，a = 0.05 V/decade、j0 = 2e-5 A/cm²（常量，非输入）',
     '  欧姆过电位 η_ohm = j×ASR(T)，ASR(T) = ASR70×exp(Er×(1/T_k − 1/343.15))，Er = 1600 K',
     '效率与电耗：η_HHV = 1.481/V_cell；η_LHV = 1.254/V_cell；η_sys = P_H₂,HHV / 系统输入功率；电能单耗 = 系统输入功率 / 产氢质量(或体积)流量',
-    '热平衡：Q_heat = P_stack×(V_cell − 1.481)/V_cell；冷却水流量 = Q_heat×1000/(c_p,水×ΔT)/ρ×3600',
+    '热平衡（能量闭合）：P_H₂,HHV = P_stack×(1.481/V_cell)×η_F；Q_heat,raw = P_stack − P_H₂,HHV；Q_heat = max(0,·)；P_heat,ext = max(0,−Q_heat,raw)；冷却水流量 = Q_heat×1000/(c_p,水×ΔT)/ρ×3600',
+    '互窜与产氧：n_窜,H2 = i_x·A·N/(2F)；n_窜,O2 = i_x·A·N/(4F)；n_O2 = max(0, n_O2,th − n_窜,O2)；氧中氢 = n_窜,H2/(n_O2+n_窜,H2)；氢中氧 = n_窜,O2/(n_H2+n_窜,O2)（理论上限，保守筛分值）',
+    '可行性闸门：V_cell ≥ V_rev、气体压力高于水蒸气分压、j ≥ j0、换热器无温度交叉；任一不成立即判无效，LCOH 与策略输出不可行',
     '互窜模型：窜气摩尔流量 = i_x·A·N/(n·F)（H₂ 取 n = 2、O₂ 取 n = 4）；气相饱和摩尔比 = p_sat/(P − p_sat)',
     '  饱和蒸汽压 p_sat(T) = 9.7e-7·T⁴ − 3.455e-5·T³ + 3.71504e-3·T² + 0.01245629·T + 0.71004367   （kPa，T 为 ℃）',
     '水物性函数：ρ_w(T) = 1000×[1 − (T+288.9414)/(508929.2×(T+68.12963))×(T−3.9863)²]   （kg/m³，Kell 式）',
@@ -11623,6 +11743,9 @@ const F = 96485, R_GAS = 8.314, VTHN = 1.481, VLHV = 1.254, VMOL = 22.414;
 const CP_AIR = 1005, RHO_AIR = 1.2;
 const HHV_KWH_KG = 39.41, LHV_KWH_KG = 33.33;
 const ALK_A_TAFEL = 0.055, ALK_J0 = 5e-5;
+/* 安全阈值（具名常量，面板与文档同源；氧中氢限值另由输入参数 alkH2InO2Lim 给定） */
+const ALK_O2_IN_H2_LIM = 2;      // 氢中氧报警限值 vol%（保守筛分值）
+const ALK_TEMP_LIM     = 90;     // 电解槽工作温度上限 ℃
 
 /* 纯水物性（冷却水侧） */
 const rhoW = T => { const t=Math.min(100,Math.max(0,T));
@@ -11653,12 +11776,16 @@ function alkCellVoltageCurve(j, T, PH2, PO2, w){
   if(!(j>0) || !(T>0) || !(PH2>0) || !(PO2>0) || !(w>0)) return none;
   const Tk = T + 273.15;
   const aw = awLye(w);
-  const pH2O = aw*satVaporP(T)/100;                 // kPa → bar
+  const pH2O = aw*satVaporP(T)/100;                 // kPa → bar（气相水蒸气分压）
   if(!(pH2O>0) || !isFinite(pH2O)) return none;
-  /* 分压口径：总压扣除水蒸气分压后才是 H₂ / O₂ 的有效分压 */
-  const pH2 = Math.max(1e-6, PH2 - pH2O);
-  const pO2 = Math.max(1e-6, PO2 - pH2O);
-  const Vrev   = 1.23 - 0.9e-3*(T-25) + (R_GAS*Tk/(2*F))*Math.log(pH2*Math.pow(pO2,0.5)/Math.max(1e-6,pH2O));
+  /* 分压口径：总压扣除水蒸气分压后才是 H₂ / O₂ 的有效分压；
+     总压不高于水蒸气分压时气相不再成立，直接判为无效工况。 */
+  if(!(PH2>pH2O) || !(PO2>pH2O)) return none;
+  const pH2 = PH2 - pH2O;
+  const pO2 = PO2 - pH2O;
+  /* Nernst 反应商分母取液相水活度 a_w（与 1.23 V 液态水标准电位配套）；
+     气相水蒸气分压只用于气相带水计算，不进反应商。 */
+  const Vrev   = 1.23 - 0.9e-3*(T-25) + (R_GAS*Tk/(2*F))*Math.log(pH2*Math.pow(pO2,0.5)/Math.max(1e-6,aw));
   const etaAct = ALK_A_TAFEL*Math.log10(j/ALK_J0);
   const kappa  = kLye(T,w);                          // S/cm
   const asr    = gi('alkGap')/kappa + gi('alkSepASR') + gi('alkElecASR');
@@ -11684,10 +11811,13 @@ function calcAlk(vcellOv, jOv){
   /* ---- 单体电压 ---- */
   const VcellIn = gi('alkCellVoltage');
   const pol     = alkCellVoltageCurve(j, opT, gi('alkH2Pressure'), gi('alkO2Pressure'), koh);
-  const useCurve= !(VcellIn>0) && pol.V>0 && isFinite(pol.V);
+  const polOk   = pol.V>0 && isFinite(pol.V);
+  const useCurve= !(VcellIn>0) && polOk;
   const Vcell   = vcellOverride>0 ? vcellOverride
                 : (VcellIn>0) ? VcellIn : (useCurve ? pol.V : 0);
-  const polV    = useCurve ? pol : { V:0, Vrev:0, etaAct:0, etaOhm:0, etaBub:0, asr:0, kappa:0, aw:0 };
+  /* 极化分解始终取曲线结果：手动覆盖时用于对照与 V_cell ≥ V_rev 校核 */
+  const polV    = polOk ? pol
+                : { V:NaN, Vrev:NaN, etaAct:NaN, etaOhm:NaN, etaBub:NaN, asr:NaN, kappa:NaN, aw:awLye(koh) };
   const vSource = (VcellIn>0) ? '手动覆盖' : (useCurve ? '极化曲线' : '无效工况');
 
   /* ---- 隔膜互窜：以跨界电流密度表征，按氢分压与温度修正 ---- */
@@ -11711,16 +11841,18 @@ function calcAlk(vcellOv, jOv){
   const nH2th   = I*N/(2*F);
   const nH2     = nH2th*etaF/100;
   const nO2th   = nH2th/2;
-  /* 氧产量随寄生电流折减；窜氢按「以气体形式进入氧侧」计（计入氧中氢），
-     不再重复扣除其复合消耗的 O₂，避免同一份窜氢被两种相反假设重复使用 */
-  const nO2     = Math.max(0, nO2th*(1 - shunt/100));
+  /* 氧产量：先按寄生电流折减，再扣除窜到氢侧的氧（质量闭合）；
+     窜氢按「以气体形式进入氧侧」计（计入氧中氢），不再重复扣除其复合消耗的 O₂ */
+  const nO2     = Math.max(0, nO2th*(1 - shunt/100) - nCrossO2);
   const etaHHV  = Vcell>0 ? VTHN/Vcell*100 : 0;
   const etaLHV  = Vcell>0 ? VLHV/Vcell*100 : 0;
-  const QheatRaw= Vcell>0 ? Pstack*(Vcell-VTHN)/Vcell : 0;
-  const Qheat   = Math.max(0, QheatRaw);
-  const PheatExt= Math.max(0, -QheatRaw);
   const PH2_HHV = Vcell>0 ? Pstack*(VTHN/Vcell)*(etaF/100) : 0;
   const PH2_LHV = Vcell>0 ? Pstack*(VLHV/Vcell)*(etaF/100) : 0;
+  /* 能量闭合：反应热 = 电堆直流输入 − 产品氢 HHV 化学功率；
+     互窜/寄生电流损失的那部分电能同样转化为热，不能按 η_F = 100% 计 */
+  const QheatRaw= Vcell>0 ? Pstack - PH2_HHV : 0;
+  const Qheat   = Math.max(0, QheatRaw);
+  const PheatExt= Math.max(0, -QheatRaw);
   const mH2     = nH2*2.016;
   const mH2kgh  = mH2*3.6;
   const vH2     = nH2*VMOL*3.6;
@@ -11760,7 +11892,6 @@ function calcAlk(vcellOv, jOv){
   const mistKOHkgh = mistKgh*koh/100;
   const mistWaterKgh = mistKgh*(1-koh/100);
   const kohLossKgh = blowKOHkgh + mistKOHkgh;
-  const liquidRecover = Math.max(0, mCirc*3600 - mWaterNetKgh - h2WaterKgh - o2WaterKgh);
   const mWaterLossKgh = mWaterNetKgh + h2WaterKgh + o2WaterKgh + blowWaterKgh + mistWaterKgh;
   const roRec = gi('alkRORecovery');
   const roFeedKgh = roRec>0 ? mWaterLossKgh/(roRec/100) : 0;
@@ -11780,14 +11911,19 @@ function calcAlk(vcellOv, jOv){
 
   /* ---- 互窜浓度与安全校核 ---- */
   const h2InO2 = (nO2+nCrossH2)>0 ? nCrossH2/(nO2+nCrossH2)*100 : 0;
+  /* 氢中氧按「理论窜氧上限」计（保守筛分值）：窜氧在氢侧大部分被催化复合，
+     实测值会明显低于该上限，仅用于隔膜完整性报警 */
   const o2InH2 = (nH2+nCrossO2)>0 ? nCrossO2/(nH2+nCrossO2)*100 : 0;
   const h2InO2Lim = Math.max(0.001, gi('alkH2InO2Lim') || 2);
   const h2O2Safe = h2InO2 < h2InO2Lim;
-  const o2H2Safe = o2InH2 < 2;
+  const o2H2Safe = o2InH2 < ALK_O2_IN_H2_LIM;
   const dpSafe   = dP <= dpLim;
-  const tempSafe = opT <= 90;
+  const tempSafe = opT <= ALK_TEMP_LIM;
   const concSafe = koh>=25 && koh<=32;
-  const safe     = h2O2Safe && o2H2Safe && dpSafe && tempSafe;
+  /* 热力学 / 工况可行性闸门：任一不成立即判无效，不再输出经济性与调度结果 */
+  const pressSafe= PH2b>pH2O && PO2b>pH2O;
+  const jSafe    = j >= ALK_J0;
+  const vrevSafe = polOk && Vcell>0 && Vcell >= polV.Vrev - 1e-9;
 
   /* ---- 换热器（碱液板式） ----
      工作温度 opT 按槽内平均温度定义：槽出口 = opT + ΔT/2，槽进口 = opT − ΔT/2 */
@@ -11817,6 +11953,11 @@ function calcAlk(vcellOv, jOv){
   const ReCold= uCold>0 ? rhoW(Tcold)*uCold*Deq/muW(Tcold) : 0;
   const dpHot = (Lch/Deq)*0.15*(lyeRho*uHot*uHot/2)     + 1.5*(lyeRho*uHot*uHot/2);
   const dpCold= (Lch/Deq)*0.18*(rhoW(Tcold)*uCold*uCold/2) + 1.5*(rhoW(Tcold)*uCold*uCold/2);
+
+  /* ---- 安全总标志：安全联锁 + 可行性闸门（含换热器温度交叉） ---- */
+  const crossSafe = !cross;
+  const safe = h2O2Safe && o2H2Safe && dpSafe && tempSafe
+            && pressSafe && jSafe && vrevSafe && crossSafe;
 
   /* ---- 电源 / 辅机 / 能效 ---- */
   const rectEff  = gi('alkRectEff')/100;
@@ -11858,7 +11999,7 @@ function calcAlk(vcellOv, jOv){
   const wtSnap = {mWaterNetKgh, h2WaterKgh, o2WaterKgh, mCirc:KgFromKgS(mCirc), Vcirc, circRatio,
                   roFeedKgh, coolingMakeupKgh:coolMakeupKgh, coolEvapKgh:coolMakeupKgh/1.2,
                   blowKgh, blowKOHkgh, blowWaterKgh, mistKgh, mistKOHkgh, kohLossKgh,
-                  mWaterLossKgh, liquidRecover, lyeRho, lyeCp, lyeMu, lyeK, aw, pSat, pH2O,
+                  mWaterLossKgh, lyeRho, lyeCp, lyeMu, lyeK, aw, pSat, pH2O,
                   h2VapR, o2VapR, dTlye, mHeatKgh:mHeat*3600};
   const pwSnap = {I, Vstack, Pstack, Prect, P_pump, P_cpump, P_fan, P_purif, bopTotal, Psys, Vair, PheatExt};
   let   PsysAnnual = Psys;
@@ -11912,11 +12053,13 @@ function calcAlk(vcellOv, jOv){
     st:{I, Vstack, Pstack, nH2th, nH2, nO2th, nO2, etaHHV, etaLHV,
         Qheat:QheatRaw, QheatDis:Qheat, PH2_HHV, PH2_LHV, mH2kgh, vH2, vO2,
         Vcell, N, etaF, vEtaF, Vrev:polV.Vrev, etaAct:polV.etaAct, etaOhm:polV.etaOhm,
-        etaBub:polV.etaBub, asr:polV.asr, kappa:polV.kappa, aw:polV.aw, vSource, icex, shunt},
+        etaBub:polV.etaBub, asr:polV.asr, kappa:polV.kappa, aw:polV.aw, vSource, icex, shunt,
+        polOk, vCellCurve: polOk ? pol.V : NaN},
     wt: siz ? siz.wt : wtSnap,
     gs:{vH2Pro, vH2Loss, PH2b, PO2b, dP, dpLim, h2WaterKgh, o2WaterKgh, pSat, h2VapR, o2VapR,
         h2InO2, o2InH2, nO2th, vO2Pro, mO2ProKgh, purity, purityFactor, purityWarn,
         h2O2Safe, o2H2Safe, dpSafe, tempSafe, concSafe, safe, h2InO2Lim,
+        pressSafe, jSafe, vrevSafe, crossSafe, o2InH2Lim: ALK_O2_IN_H2_LIM, tempLim: ALK_TEMP_LIM,
         icex, nCrossH2, nCrossO2, coolMakeupKgh},
     hx: hxSel,
     pw:{I: pwSel.I, Vstack: pwSel.Vstack, Pstack: pwSel.Pstack, Prect: pwSel.Prect,
@@ -12068,7 +12211,7 @@ function dashedLeader(x1,y1,x2,y2,color){
 /* ---------------- 4. 流程图布局 ---------------- */
 tag(55, 62, '▎ 电源与控制系统');
 tag(55, 275, '▎ 纯水 · 配碱系统');
-tag(55, 370, '▎ 电解液循环系统');
+tag(295, 372, '▎ 电解液循环系统');
 tag(790, 52, '▎ 氧气系统');
 tag(1060, 365, '▎ 氢气系统');
 tag(55, 700, '▎ 热管理与冷却系统');
@@ -12110,13 +12253,17 @@ pipe('M350,620 L500,620 L500,415 L660,415', 'pipe-lye', 'flow-lye');
 /* 进液分路：阳极（氧侧）与阴极（氢侧）分别进液 */
 pipe('M500,529 L660,529', 'pipe-lye', 'flow-lye');
 E('circle',{cx:500, cy:529, r:3.5, fill:'#fbbf24'});
-E('text',{x:20, y:358, fill:'#fbbf24','font-size':9}).textContent = 'KOH';
+/* KOH 补入线：自图左进入「纯水补入 / 配碱」盒底部（补碱由计量泵控制） */
+pipe('M-32,362 L120,362 L120,345', 'pipe-lye', 'flow-lye');
+E('text',{x:26, y:355, fill:'#fbbf24','font-size':8}).textContent = 'KOH 补入';
 
 /* ===== 电解槽（阳极在上 / 阴极在下，KOH 电解液） ===== */
+let alkSubTxt = null;      // 英文副标题（随 KOH 浓度联动，需在 IIFE 外声明）
 (function(){
   E('rect',{x:660, y:330, width:280, height:260, rx:6, class:'equip-stack'});
   E('text',{x:820, y:349,'text-anchor':'middle', fill:'#a7f3d0','font-size':12,'font-weight':'bold'}).textContent = '碱性电解槽';
-  E('text',{x:823, y:361,'text-anchor':'middle', fill:'#6ee7b7','font-size':9}).textContent = 'Alkaline Electrolyzer · 30 wt% KOH';
+  alkSubTxt = E('text',{x:823, y:361,'text-anchor':'middle', fill:'#6ee7b7','font-size':9});
+alkSubTxt.textContent = 'Alkaline Electrolyzer · 30 wt% KOH';
   // 阳极区（氧侧，正极）
   E('rect',{x:674, y:372, width:226, height:66, rx:4, fill:'#0b2436', stroke:'#38bdf8','stroke-width':1.2});
   E('text',{x:787, y:394,'text-anchor':'middle', fill:'#7dd3fc','font-size':9,'font-weight':'bold'}).textContent = '阳极 Anode(＋) · OH⁻ / O₂';
@@ -12182,9 +12329,9 @@ E('path',{d:'M1240,376 L1240,390', stroke:'#94a3b8','stroke-width':1.6,'stroke-d
 (function(){
   /* 氢侧分离器电解液回流：并入氧侧回流总管后一起进板式换热器冷却，再回碱液储罐 */
   E('path',{d:'M1100,530 L1088,530 L1088,690 L580,690',
-    fill:'none', stroke:'#67e8f9','stroke-width':1.8,'stroke-dasharray':'7 5',
-    opacity:0.55});
-  E('text',{x:960, y:682, fill:'#67e8f9','font-size':9, opacity:0.9}).textContent = '电解液回流';
+    fill:'none', stroke:'#f59e0b','stroke-width':1.8,'stroke-dasharray':'7 5',
+    opacity:0.6});
+  E('text',{x:960, y:682, fill:'#fbbf24','font-size':9, opacity:0.9}).textContent = '电解液回流';
 })();
 
 /* ===== 热管理与冷却系统 ===== */
@@ -12215,7 +12362,9 @@ pipe('M680,770 L920,770', 'pipe-coolant', 'flow-coolant');
   });
   rotary(1030, 808, 24, '#1c0a0a', '#fca5a5', 5);
 })();
-E('text',{x:1145, y:730, fill:'#fed7aa','font-size':9}).textContent = '补水';
+/* 冷却塔补水线：自图右侧进入冷却塔 */
+pipe('M1225,745 L1140,745', 'pipe-water', 'flow-water');
+E('text',{x:1182, y:738,'text-anchor':'middle', fill:'#a5f3fc','font-size':9}).textContent = '补水';
 /* 冷却塔 → 冷却水泵 → 换热器冷侧 */
 pipe('M920,800 L780,800', 'pipe-coolant', 'flow-coolant');
 rotary(760, 800, 20, '#3a1515', '#f87171', 6);
@@ -12246,18 +12395,19 @@ E('text',{x:252, y:360, fill:'#94a3b8','font-size':8}).textContent = 'N₂ 保�
 valveSym(900, 800, false);
 instrTag(900, 756, 'TIC');
 dashedLeader(900, 766, 900, 792);
-E('text',{x:900, y:738,'text-anchor':'middle', fill:'#7dd3fc','font-size':8}).textContent = '80 ℃';
-/* 氧侧：放空压力控制 PCV + 氧中氢分析 AT */
+const alkTicTxt = E('text',{x:900, y:738,'text-anchor':'middle', fill:'#7dd3fc','font-size':8});
+alkTicTxt.textContent = '80 ℃';
+/* 氧侧：放空压力控制 PCV；氧中氢分析 AT 接氧侧分离器气相空间（纯化前粗氧） */
 valveSym(1065, 195, true);
-instrTag(1102, 190, 'AT');
-dashedLeader(1092, 190, 1072, 194);
-/* 氢侧：产品氢压力控制 PCV + 氢中氧分析 AT */
+instrTag(920, 72, 'AT');
+dashedLeader(920, 82, 920, 90);
+/* 氢侧：产品氢压力控制 PCV；氢中氧分析 AT 接氢侧分离器气相空间（纯化前粗氢） */
 valveSym(1428, 492, false);
-instrTag(1408, 468, 'AT');
-dashedLeader(1408, 478, 1408, 491);
+instrTag(1085, 400, 'AT');
+dashedLeader(1095, 400, 1100, 400);
 /* 氢氧差压变送器 PDT：两端分别接氧侧与氢侧分离器气相空间 */
 instrTag(1080, 435, 'PDT');
-dashedLeader(1070, 428, 972, 252);
+dashedLeader(1070, 428, 970, 150);
 dashedLeader(1090, 435, 1098, 435);
 
 /* ---------------- 5. 数据气泡 ---------------- */
@@ -12322,8 +12472,8 @@ function alkSet(id, lines, tips, lhIn){
     + '<div class="tb-name">碱性电解槽系统流程图</div>'
     + '<div class="tb-sub">PFD · Alkaline Water Electrolysis</div>'
     + '<div class="tb-line"></div>'
-    + '<div class="tb-row"><span>版本</span><span>V1.1</span></div>'
-    + '<div class="tb-row"><span>日期</span><span>2026-11-12</span></div>'
+    + '<div class="tb-row"><span>版本</span><span>V1.2</span></div>'
+    + '<div class="tb-row"><span>日期</span><span>2026-12-05</span></div>'
     + '<button type="button" class="tb-ver" id="alkVerBtn" title="查看版本升级内容" aria-label="查看版本升级内容">?</button>'
     + '</div>';
   svg.appendChild(fo);
@@ -12335,6 +12485,7 @@ function alkSet(id, lines, tips, lhIn){
   fo.innerHTML = '<div xmlns="http://www.w3.org/1999/xhtml" class="pfd-legend">'
     + '<div class="pfd-legend-item"><span class="pfd-legend-dot" style="background:#06b6d4"></span>纯水/补水</div>'
     + '<div class="pfd-legend-item"><span class="pfd-legend-dot" style="background:#f59e0b"></span>碱液(KOH)</div>'
+    + '<div class="pfd-legend-item"><span class="pfd-legend-dot" style="background:#f59e0b;opacity:.6"></span>电解液回流（虚线）</div>'
     + '<div class="pfd-legend-item"><span class="pfd-legend-dot" style="background:#6366f1"></span>氢气流路</div>'
     + '<div class="pfd-legend-item"><span class="pfd-legend-dot" style="background:#38bdf8"></span>氧气流路</div>'
     + '<div class="pfd-legend-item"><span class="pfd-legend-dot" style="background:#f97316"></span>冷却水流路</div>'
@@ -12389,9 +12540,15 @@ function renderAlk(){
 
   /* --- 流程图文字随参数联动（原为硬编码） --- */
   alkDcTxt.textContent = 'DC ' + F0(st.I) + ' A / ' + F0(st.Vstack) + ' V';
-  alkTankSubTxt.textContent = F1(gi('alkKOHConc')) + ' wt% KOH · ' + F0(gi('alkOpTemp')) + ' ℃';
+  /* 储罐标注循环碱液与板换热侧出口温度，不再用槽内平均温度 */
+  alkTankSubTxt.textContent = '循环碱液 ' + F1(gi('alkKOHConc')) + ' wt% · ' + F1(hx.Tho) + ' ℃';
+  alkSubTxt.textContent = 'Alkaline Electrolyzer · ' + F1(gi('alkKOHConc')) + ' wt% KOH';
+  alkTicTxt.textContent = F0(gi('alkOpTemp')) + ' ℃';
   alkO2Txt.textContent = '纯度 ' + F1(gi('alkO2Purity')) + ' % · 回收率 ' + F0(gi('alkO2Recovery')) + ' %';
   alkH2Txt.textContent = F1(gi('alkH2Pressure')) + ' bar · ' + F3(gi('alkH2Purity')) + ' %';
+  /* 极化分解可能为 NaN（无效工况）：统一显示「—」 */
+  const Fv = v => isFinite(v) ? F3(v) : '—';
+  const manNote = st.vSource === '手动覆盖' ? '（手动电压下电压不随负荷变化，仅供参考）' : '';
 
   /* --- 数据气泡 --- */
   alkSet('power', [
@@ -12419,7 +12576,7 @@ function renderAlk(){
   ],[
     '辅机合计(kW) = 碱液循环泵 + 冷却水泵 + 冷却塔风机 + 纯化加热；按周期末单体电压选型',
     '外部加热(kW) = max(0, −反应热)；吸热工况按电加热等效计入系统输入',
-    '系统输入功率(kW) = 整流输入 + 辅机合计；此处为周期末选型容量',
+    '系统输入功率(kW) = 整流输入 + 辅机合计 + 外部加热；此处为周期末选型容量',
     '系统效率(HHV)(%) = 产品氢 HHV 功率 / 系统输入功率 × 100；按寿命初期口径',
     '电能单耗(kWh/kgH₂) = 系统输入功率 / 产品氢质量流量(kg/h)；分母为纯化后的产品氢',
     '电能单耗(kWh/Nm³) = 系统输入功率 / 产品氢流量(Nm³/h)；行业典型 ALK 4.3~5.0'
@@ -12448,7 +12605,7 @@ function renderAlk(){
     `氧中氢:<strong>${F3(gs.h2InO2)}</strong>vol%`,
     `O₂纯度:<strong>${F1(gi('alkO2Purity'))}</strong>%`
   ],[
-    '产氧流量(Nm³/h) = 产氧量(mol/s)×22.414×3.6；产氧量按寄生电流折减',
+    '产氧流量(Nm³/h) = 产氧量(mol/s)×22.414×3.6；产氧量按寄生电流折减并扣除窜到氢侧的氧',
     '氧侧气相带水(kg/h) = 产氧量 × 饱和摩尔比 × 18.015×3.6；饱和摩尔比含 KOH 水活度修正',
     '氧气侧绝对压力(bar) = 输入参数「氧气侧压力」',
     '氧中氢(vol%) = 氢窜氧量/(产氧量+氢窜氧量)×100；≥2 报警、≥4 联锁',
@@ -12468,7 +12625,7 @@ function renderAlk(){
     '产品氢(Nm³/h) = 产氢流量 × 纯化回收率 × 纯度因子；是电能单耗与 LCOH 的分母',
     '纯化损失(Nm³/h) = 产氢流量 − 产品氢流量；含脱氧消耗与 TSA 再生吹扫',
     '氢气侧绝对压力(bar) = 输入参数「氢气侧压力」',
-    '氢中氧(vol%) = 氧窜氢量/(产氢量+氧窜氢量)×100；≥2 报警并停车',
+    '氢中氧(vol%) = 氧窜氢量/(产氢量+氧窜氢量)×100（理论上限，保守筛分值）；≥2 报警并停车',
     '产品氢纯度(%) = 输入参数「产品氢纯度」'
   ]);
   alkSet('hx', [
@@ -12478,7 +12635,7 @@ function renderAlk(){
     `板片数(EOL):<strong>${F0(hx.Nplate)}</strong>片`,
     `碱液侧压降(EOL):<strong>${F2(hx.dpHot/1000)}</strong>kPa`
   ],[
-    '热负荷(kW) = 直流功率 × (单体电压−1.481)/单体电压；按周期末单体电压选型',
+    '热负荷(kW) = 直流功率 − 产品氢 HHV 功率（能量闭合，含电流效率损失）；按周期末单体电压选型',
     '对数平均温差(℃)：逆流布置，端差取 (碱液进口−冷却水出口) 与 (碱液出口−冷却水进口)',
     '计算面积(m²) = 热负荷×1000/(传热系数K×LMTD)',
     '板片数(片) = 计算面积×(1+裕度)/单板面积 + 1，向上取整并取偶数',
@@ -12532,7 +12689,7 @@ function renderAlk(){
     '直流电压(V) = 单体电压 × 电解槽节数',
     '直流功率(kW) = 直流电流 × 直流电压 / 1000；此处为寿命初期（BOL）值',
     '电堆效率(HHV)(%) = 1.481 / 单体电压 × 100',
-    '反应产热(kW) = 直流功率 × (单体电压−1.481)/单体电压；低于 1.481 V 为吸热'
+    '反应产热(kW) = 直流功率 − 产品氢 HHV 功率（能量闭合）；低于热中性电压时为吸热'
   ], 14);
 
   /* --- 计算面板 --- */
@@ -12543,7 +12700,7 @@ function renderAlk(){
     ['电解液比热(J/(kg·K))', F0(wt.lyeCp), false, 'c_p,lye(T,w) = 4180 − 27w + 1.2×(T−20)'],
     ['电解液粘度(mPa·s)', (wt.lyeMu*1000).toFixed(2), false, 'μ_lye(T,w) = μ_w(T)×(1+0.08w)'],
     ['电解液电导率(S/cm)', F3(wt.lyeK), false, 'κ(T,w) = κ25(w)×exp(0.012×(T−25))；κ25 = 0.30+0.022w−0.00035w²'],
-    ['水活度 a_w', F3(wt.aw), false, 'a_w = max(0.3, 1−0.0065w)；用于气相带水的饱和摩尔比'],
+    ['水活度 a_w', F3(wt.aw), false, 'a_w = max(0.3, 1−0.0065w)；用于 Nernst 反应商分母与气相带水的饱和摩尔比'],
     ['电解液温升(℃)', F1(wt.dTlye), false, '输入参数「电解液温升」；ΔT 越小循环流量越大'],
     ['电解液循环流量·EOL(m³/h)', F1(wt.Vcirc), false, '循环流量(按周期末选型) = max(换热需求, 反应水×最小循环倍率)/ρ_lye×3600；与碱液泵、板换口径一致'],
     ['电解液循环倍率·EOL', F0(wt.circRatio)+' 倍', wt.circRatio<10, '循环质量流量 / 反应净耗水质量流量；由换热需求主导'],
@@ -12575,21 +12732,21 @@ function renderAlk(){
     ['纯化损失(Nm³/h)', F2(gs.vH2Loss), false, '纯化损失 = 产氢流量 − 产品氢流量'],
     ['产品氢纯度(%)', F3(gi('alkH2Purity'))+' (≥99.999 目标)', gs.purityWarn, '纯化后产品氢纯度目标（脱氧 + 干燥后）'],
     ['理论产氧(Nm³/h)', F1(gs.nO2th*VMOL*3.6), false, '理论产氧 = 理论产氢/2 × 22.414 × 3.6'],
-    ['产氧(Nm³/h)', F1(st.vO2), false, '产氧 = 理论产氧 × (1 − 寄生电流损失) × 22.414 × 3.6；窜氢按气体杂质计，不再重复扣氧'],
+    ['产氧(Nm³/h)', F1(st.vO2), false, '产氧 = (理论产氧 × (1 − 寄生电流损失) − 窜到氢侧的氧) × 22.414 × 3.6；窜氢按气体杂质计，不再重复扣氧'],
     ['副产品氧(Nm³/h)', F1(gs.vO2Pro)+'（'+F1(gs.mO2ProKgh)+' kg/h）', false, '副产品氧 = 产氧流量 × 氧气回收率'],
     ['氢侧气相带水(kg/h)', F2(gs.h2WaterKgh), false, '氢侧带水 = 产氢量 × 饱和摩尔比 × 18.015×3.6；饱和摩尔比用 KOH 水活度修正'],
     ['氧侧气相带水(kg/h)', F2(gs.o2WaterKgh), false, '氧侧带水 = 产氧量 × 饱和摩尔比 × 18.015×3.6'],
     [`${gi('alkOpTemp')}℃饱和蒸汽压(kPa)`, F2(gs.pSat), false, '纯水饱和蒸汽压由操作温度的多项式拟合式计算'],
     ['KOH溶液水活度', F3(wt.aw), false, 'a_w = max(0.3, 1−0.0065w)；30 wt% → 0.805'],
     ['氧中氢浓度(vol%)', F3(gs.h2InO2)+' (报警 2 / 联锁 4)', !gs.h2O2Safe, '氧中氢 = 氢窜氧量/(产氧量+氢窜氧量)×100；ALC 最低负荷的主要限制'],
-    ['氢中氧浓度(vol%)', F3(gs.o2InH2)+' (报警 2)', !gs.o2H2Safe, '氢中氧 = 氧窜氢量/(产氢量+氧窜氢量)×100；用于判断隔膜是否破损'],
+    ['氢中氧浓度(vol%)', F3(gs.o2InH2)+' (报警 '+gs.o2InH2Lim+')', !gs.o2H2Safe, '氢中氧 = 氧窜氢量/(产氢量+氧窜氢量)×100，为理论上限（保守筛分值，窜氧在氢侧大部分被复合）；用于判断隔膜是否破损'],
     ['氢氧压差(bar)', F2(gs.dP)+' / 限值 '+F2(gs.dpLim), !gs.dpSafe, '氢氧压差 = |P_H2 − P_O2|；超限将导致隔膜机械损伤与氢氧互窜'],
     ['压差校核', gs.dpSafe?'合格 ✓ 需三重保护':'超限 ✗ 需调整压力或加装差压联锁', !gs.dpSafe, '设计要求 |P_H2−P_O2| ≤ 限值，并设置软件+硬件+机械三重保护'],
-    ['安全总标志', gs.safe?'安全 ✓':'超限 ✗ 经济/调度不可用', !gs.safe, '安全 = 氧中氢合格 && 氢中氧合格 && 氢氧压差合格 && 温度 ≤90 ℃']
+    ['安全总标志', gs.safe?'安全 ✓':'超限 ✗ 经济/调度不可用', !gs.safe, '安全 = 氧中氢合格 && 氢中氧合格 && 氢氧压差合格 && 温度合格 && 可行性闸门通过（V_cell≥V_rev、气体压力高于水蒸气分压、j≥j0、换热器无温度交叉）']
   ].map(a=>row(a[0],a[1],a[2],a[3])).join('');
 
   document.getElementById('alk-hx-results').innerHTML = [
-    ['热负荷 Q·EOL(kW)', F1(hx.Qheat), false, '热负荷 = 直流功率×(单体电压−1.481)/单体电压；按周期末单体电压选型；已钳位到 0'],
+    ['热负荷 Q·EOL(kW)', F1(hx.Qheat), false, '热负荷 = 直流功率 − 产品氢 HHV 功率（能量闭合，含电流效率损失）；按周期末单体电压选型；已钳位到 0'],
     ['热侧(碱液)进口(℃)', F1(hx.Thi), false, '碱液进口温度 = 工作温度 + 电解液温升/2（工作温度按槽内平均温度定义）'],
     ['热侧(碱液)出口(℃)', F1(hx.Tho), false, '碱液出口温度 = 工作温度 − 电解液温升/2'],
     ['冷侧(冷却水)进口(℃)', F1(hx.Tci), false, '冷却水进口温度 = 输入参数「冷却水进口温度」'],
@@ -12615,11 +12772,17 @@ function renderAlk(){
   const ml = alkMinLoadX();
   const r50 = alkLoadAt(0.5);
   document.getElementById('alk-power-results').innerHTML = [
-    ['可逆电压 V_rev(V)', F3(st.Vrev), false, 'V_rev = 1.23 − 0.9e-3×(T−25) + (R·T_k/(2F))·ln(P_H2·P_O2^0.5/a_H2O)；a_H2O 为 KOH 水活度'],
-    ['激活过电位 η_act(V)', F3(st.etaAct), false, 'η_act = a×log10(j/j0)；a=0.055 V/dec、j0=5×10⁻⁵ A/cm²'],
-    ['欧姆过电位 η_ohm(V)', F3(st.etaOhm), false, 'η_ohm = j×ASR；ASR = 电极间距/κ(T,w) + 隔膜ASR + 电极/接触ASR'],
-    ['气泡/浓差过电位 η_bub(V)', F3(st.etaBub), false, 'η_bub = b×(j/0.4)^0.5；b = 输入参数「气泡/浓差过电位」'],
+    ['可逆电压 V_rev(V)', Fv(st.Vrev), false, 'V_rev = 1.23 − 0.9e-3×(T−25) + (R·T_k/(2F))·ln(P_H2·P_O2^0.5/a_H2O)；a_H2O 为 KOH 液相水活度（气相水蒸气分压不进反应商）；手动覆盖时仍显示曲线值用于对照'],
+    ['激活过电位 η_act(V)', Fv(st.etaAct), false, 'η_act = a×log10(j/j0)；a=0.055 V/dec、j0=5×10⁻⁵ A/cm²'],
+    ['欧姆过电位 η_ohm(V)', Fv(st.etaOhm), false, 'η_ohm = j×ASR；ASR = 电极间距/κ(T,w) + 隔膜ASR + 电极/接触ASR'],
+    ['气泡/浓差过电位 η_bub(V)', Fv(st.etaBub), false, 'η_bub = b×(j/0.4)^0.5；b = 输入参数「气泡/浓差过电位」'],
     ['单体电压('+st.vSource+')(V)', F3(st.Vcell), false, '单体电压 = V_rev+η_act+η_ohm+η_bub；输入「单体电压」非 0 时手动覆盖'],
+    ...(st.vSource==='手动覆盖' && st.polOk ? [
+      ['曲线单体电压(V)', F3(st.vCellCurve), false, '按极化曲线解算的单体电压（未手动覆盖时的值），用于与手动值对照'],
+      ['手动 − 曲线(mV)', F1((st.Vcell-st.vCellCurve)*1000), !gs.vrevSafe, '手动覆盖值与曲线值之差；手动值低于 V_rev 时判为无效工况']
+    ] : []),
+    ['可行性校核', (()=>{ const f=[]; if(!gs.vrevSafe) f.push('V_cell 低于 V_rev'); if(!gs.pressSafe) f.push('气体压力≤水蒸气分压'); if(!gs.jSafe) f.push('j 低于 j0'); if(!gs.crossSafe) f.push('换热器温度交叉'); return f.length ? f.join('、') : '通过 ✓'; })(),
+      !(gs.vrevSafe&&gs.pressSafe&&gs.jSafe&&gs.crossSafe), '热力学/工况可行性闸门：V_cell≥V_rev、气体压力高于水蒸气分压、j≥j0、换热器无温度交叉；任一不成立即判无效，LCOH 与运行策略不可用'],
     ['系统电化学效率 (HHV)(%)', F1(st.etaHHV), false, '基于高热值：1.481V/单体电压；1.481V 为水的 HHV 热中性电压'],
     ['系统电化学效率 (LHV)(%)', F2(st.etaLHV), false, '基于低热值：1.254V/单体电压'],
     ['电解槽直流功率·EOL(kW)', F1(pw.Pstack), false, '直流功率 = 电流×电压/1000；按周期末单体电压计算'],
@@ -12654,10 +12817,10 @@ function renderAlk(){
     ['综合氢成本 LCOH(元/kg)', (pw.safe ? F2(pw.lcoh) : '不可行'), false, 'LCOH = 年总成本×10000/年产品氢量；安全超限时显示不可行'],
     ['电费占比(%)', F1(pw.elecShare), false, '电费占比 = 年电费 / 年总成本 × 100'],
     ['理论最低电耗(kWh/kg)', F1(LHV_KWH_KG)+' (LHV) / '+F1(HHV_KWH_KG)+' (HHV)', false, '氢的 LHV=33.33 kWh/kg、HHV=39.41 kWh/kg'],
-    ['最小负荷（'+ml.src+'）', F1(ml.x*100)+' %（j='+F3(ml.x*gi('alkCurrentDensity'))+' A/cm²）'+(ml.bad?' ⚠':'')+'',
+    ['最小负荷（'+ml.src+'）', F1(ml.x*100)+' %（j='+F3(ml.x*gi('alkCurrentDensity'))+' A/cm²）'+(ml.bad?' ⚠':'')+manNote,
       ml.bad, '最小负荷由「氧中氢≤目标 vol%」反推；输入非 0 时手动覆盖，低于安全下限会标红'],
-    ['50%负荷电能单耗(BOL)', F2(r50.pw.kWhKg)+' kWh/kg', false, '按电流密度减半复算整链（寿命初期口径）；低负荷单体电压下降，kWh/kg 反而更低'],
-    ['电解槽温度校核(℃)', F1(gi('alkOpTemp'))+' / ≤90', gi('alkOpTemp')>90, '温度过高加速隔膜老化与 KOH 腐蚀；推荐 70~85 ℃'],
+    ['50%负荷电能单耗(BOL)', F2(r50.pw.kWhKg)+' kWh/kg'+manNote, false, '按电流密度减半复算整链（寿命初期口径）；低负荷单体电压下降，kWh/kg 反而更低'],
+    ['电解槽温度校核(℃)', F1(gi('alkOpTemp'))+' / ≤'+gs.tempLim, gi('alkOpTemp')>gs.tempLim, '温度过高加速隔膜老化与 KOH 腐蚀；推荐 70~85 ℃'],
     ['KOH浓度校核', F1(gi('alkKOHConc'))+' / 25~32 wt%', !gs.concSafe, '过低电导率下降，过高粘度上升且低温易结晶'],
     ['补水电导率校核', '≤5 µS/cm', false, '在线监测补水电导率，超限需再生除盐系统'],
     ['安全联锁要求', 'SIL2 独立于主控', false, '氧中氢/氢中氧、氢氧压差、超温、液位、冷却水断流均须联锁停车，并设氮气吹扫']
@@ -12684,7 +12847,7 @@ function renderAlkTables(){
       + '<div class="pfd-pow-row"'+ta('风机 = 全压×风量/效率')+'><span>冷却塔风机·EOL</span><span>'+F2(pw.P_fan)+' kW</span></div>'
       + '<div class="pfd-pow-row"'+ta('纯化加热 = 直流功率 × 占比')+'><span>纯化加热·EOL</span><span>'+F2(pw.P_purif)+' kW</span></div>'
       + '<div class="pfd-pow-row pfd-pow-group"'+ta('辅机合计 = 碱液泵+冷却水泵+风机+纯化加热')+'><span>辅机合计·EOL</span><span>'+F2(pw.bopTotal)+' kW</span></div>'
-      + '<div class="pfd-pow-row pfd-pow-sys"'+ta('系统输入 = 整流输入 + 辅机合计')+'><span>系统输入功率·EOL</span><span>'+F1(pw.Psys)+' kW</span></div>'
+      + '<div class="pfd-pow-row pfd-pow-sys"'+ta('系统输入 = 整流输入 + 辅机合计 + 外部加热')+'><span>系统输入功率·EOL</span><span>'+F1(pw.Psys)+' kW</span></div>'
       + '<div class="pfd-pow-row"'+ta('产品氢流量 = 产氢流量×纯化回收率×纯度因子')+'><span>产品氢量</span><span>'+F1(pw.vH2Pro)+' Nm³/h</span></div>'
       + '<div class="pfd-pow-row"'+ta('产氢质量 = 实际产氢×2.016×3.6；纯化前粗氢')+'><span>产氢质量（粗氢）</span><span>'+F1(st.mH2kgh)+' kg/h</span></div>'
       + '<div class="pfd-pow-row pfd-pow-sys"'+ta('电能单耗 = 系统输入 / 产品氢质量流量；kWh/Nm³ = 系统输入 / 产品氢流量')+'><span>电能单耗·BOL</span><span>'+F2(pw.kWhKg)+' kWh/kg</span></div>'
@@ -12696,9 +12859,10 @@ function renderAlkTables(){
     c.innerHTML =
       '<div class="pn-head">控制与安全联锁</div>'
       + '<div class="pn-row"'+ta('氢氧压差 = |P_H2−P_O2|；超限将导致隔膜机械损伤与氢氧互窜，须软件+硬件+机械三重保护')+'><span>氢氧压差</span><span class="pn-v '+(gs.dpSafe?'ok':'warn')+'">'+F2(gs.dP)+' bar / ≤'+F2(gs.dpLim)+'</span></div>'
-      + '<div class="pn-row"'+ta('电解槽工作温度；限值 ≤90 ℃，推荐 70~85 ℃')+'><span>电解槽温度</span><span class="pn-v '+(gs.tempSafe?'ok':'warn')+'">'+F1(gi('alkOpTemp'))+' ℃ / ≤90</span></div>'
-      + '<div class="pn-row"'+ta('氧中氢 = 氢窜氧量/(产氧量+氢窜氧量)×100；≥2 vol% 报警、≥4 vol% 联锁（4% 为氢的爆炸下限）')+'><span>氧中氢</span><span class="pn-v '+(gs.h2O2Safe?'ok':'warn')+'">'+F3(gs.h2InO2)+' vol%（2 报警 / 4 联锁）</span></div>'
-      + '<div class="pn-row"'+ta('氢中氧 = 氧窜氢量/(产氢量+氧窜氢量)×100；≥2 vol% 报警并停车，用于判断隔膜是否破损')+'><span>氢中氧</span><span class="pn-v '+(gs.o2H2Safe?'ok':'warn')+'">'+F3(gs.o2InH2)+' vol%（2 报警）</span></div>'
+      + '<div class="pn-row"'+ta('电解槽工作温度；限值 ≤'+gs.tempLim+' ℃，推荐 70~85 ℃')+'><span>电解槽温度</span><span class="pn-v '+(gs.tempSafe?'ok':'warn')+'">'+F1(gi('alkOpTemp'))+' ℃ / ≤'+gs.tempLim+'</span></div>'
+      + '<div class="pn-row"'+ta('氧中氢 = 氢窜氧量/(产氧量+氢窜氧量)×100；≥2 vol% 报警、≥4 vol% 联锁（4% 为氢的爆炸下限）')+'><span>氧中氢</span><span class="pn-v '+(gs.h2O2Safe?'ok':'warn')+'">'+F3(gs.h2InO2)+' vol%（'+gs.h2InO2Lim+' 报警 / 4 联锁）</span></div>'
+      + '<div class="pn-row"'+ta('氢中氧 = 氧窜氢量/(产氢量+氧窜氢量)×100，为理论上限（保守筛分值）；≥2 vol% 报警并停车，用于判断隔膜是否破损')+'><span>氢中氧</span><span class="pn-v '+(gs.o2H2Safe?'ok':'warn')+'">'+F3(gs.o2InH2)+' vol%（'+gs.o2InH2Lim+' 报警）</span></div>'
+      + '<div class="pn-row"'+ta('可行性闸门：V_cell≥V_rev、气体压力高于水蒸气分压、j≥j0、换热器无温度交叉；任一不成立即判无效')+'><span>可行性闸门</span><span class="pn-v '+((gs.vrevSafe&&gs.pressSafe&&gs.jSafe&&gs.crossSafe)?'ok':'warn')+'">'+((gs.vrevSafe&&gs.pressSafe&&gs.jSafe&&gs.crossSafe)?'通过 ✓':'未通过 ✗')+'</span></div>'
       + '<div class="pn-row"'+ta('KOH 浓度；工程常用 25~32 wt%，过低电导率下降，过高粘度上升且低温易结晶')+'><span>KOH 浓度</span><span class="pn-v '+(gs.concSafe?'ok':'warn')+'">'+F1(gi('alkKOHConc'))+' wt%（25~32）</span></div>'
       + '<div class="pn-row"'+ta('补水电导率 ≤5 µS/cm；Ca²⁺/Mg²⁺ 与 CO₂ 会生成碳酸盐沉淀堵塞隔膜；电解液液位、碱液温度、冷却水断流、系统超压均须联锁，氢气侧设氮气吹扫置换')+'><span>补水 / 液位 / 吹扫</span><span class="pn-v">≤5 µS/cm · 联锁 + N₂ 置换</span></div>'
       + '<div class="pn-row"'+ta('安全仪表功能等级 SIL2，联锁逻辑独立于主控 PLC/DCS')+'><span>安全等级</span><span class="pn-v">SIL2 · 独立于主控</span></div>'
@@ -12730,7 +12894,7 @@ function renderAlkStrategy(){
   if(!host) return;
   const r = calcAlk(), pw = r.pw;
   if(!r.gs.safe){
-    host.innerHTML = '<div class="pem-note" style="padding:10px;border:1px solid #7f1d1d;color:#fca5a5;font-size:12px;line-height:1.6">当前工况安全超限（氧中氢 / 氢中氧 / 氢氧压差 / 温度），调度结果不可用；请先调整压力、温度、互窜或寄生电流参数，使安全校核通过。</div>';
+    host.innerHTML = '<div class="pem-note" style="padding:10px;border:1px solid #7f1d1d;color:#fca5a5;font-size:12px;line-height:1.6">当前工况安全或可行性超限（氧中氢 / 氢中氧 / 氢氧压差 / 温度 / V_cell≥V_rev / 压力有效性 / 换热器温度交叉），调度结果不可用；请先调整压力、温度、互窜、寄生电流或单体电压参数，使安全与可行性校核通过。</div>';
     const elSafe = document.getElementById('alkStrategySum'); if(elSafe) elSafe.textContent = '不可行';
     return;
   }
@@ -12978,32 +13142,38 @@ function buildAlkPrintLayout(){
   }
   const ctlHtml = sec('八、校核结论（控制与安全联锁）', tab(ctlRows, ['校核项','数值 / 判据','结论']));
 
+  const fv = v => isFinite(v) ? F3(v) : '—';
   const polRows = [
-    row2('可逆电压 V_rev',            F3(st.Vrev)+' V'),
-    row2('激活过电位 η_act',          F3(st.etaAct)+' V'),
-    row2('欧姆过电位 η_ohm',          F3(st.etaOhm)+' V'),
-    row2('气泡/浓差过电位 η_bub',     F3(st.etaBub)+' V'),
-    row2('面积比电阻 ASR(T,w)',       (Number(st.asr)||0).toFixed(4)+' Ω·cm²'),
+    row2('可逆电压 V_rev',            fv(st.Vrev)+' V'),
+    row2('激活过电位 η_act',          fv(st.etaAct)+' V'),
+    row2('欧姆过电位 η_ohm',          fv(st.etaOhm)+' V'),
+    row2('气泡/浓差过电位 η_bub',     fv(st.etaBub)+' V'),
+    row2('面积比电阻 ASR(T,w)',       isFinite(st.asr) ? st.asr.toFixed(4)+' Ω·cm²' : '—'),
     row2('单体电压 V_cell', F3(st.Vcell)+' V（来源：'+st.vSource+'）')
   ];
+  if(st.vSource==='手动覆盖' && st.polOk){
+    polRows.push(row2('曲线单体电压', F3(st.vCellCurve)+' V'));
+    polRows.push(row2('手动 − 曲线', F1((st.Vcell-st.vCellCurve)*1000)+' mV'));
+  }
   const polHtml = sec('九、碱性极化曲线分解', tab(polRows, ['项目','数值']));
 
   const formulas = [
     '法拉第链：I = A·j；n(H₂,理论) = I·N/(2F)；n(H₂) = n(H₂,理论)·η_F；V_stack = V_cell·N；P_stack = V_stack·I/1000',
     '产氢换算：v_H₂ = n(H₂)×22.414×3.6 Nm³/h；m_H₂ = n(H₂)×2.016×3.6 kg/h；F = 96485 C/mol',
     '碱性极化曲线：V_cell = V_rev + η_act + η_ohm + η_bub',
-    '  可逆电压 V_rev = 1.23 − 0.9e-3×(T−25) + (R·T_k/(2F))·ln(P_H₂·P_O₂^0.5 / a_H₂O)，a_H₂O = max(0.3, 1−0.0065w)',
+    '  可逆电压 V_rev = 1.23 − 0.9e-3×(T−25) + (R·T_k/(2F))·ln(p_H₂·p_O₂^0.5 / a_H₂O)，a_H₂O = max(0.3, 1−0.0065w)；p_H₂ = P_H₂ − p_H₂O、p_O₂ = P_O₂ − p_H₂O，p_H₂O = a_H₂O·p_sat 只用于气相带水',
     '  激活过电位 η_act = a×log10(j/j0)，a = 0.055 V/dec、j0 = 5×10⁻⁵ A/cm²',
     '  欧姆过电位 η_ohm = j×ASR，ASR = d_gap/κ(T,w) + ASR_sep + ASR_elec；κ(T,w) = κ25(w)·exp(0.012(T−25))，κ25 = 0.30+0.022w−0.00035w²',
     '  气泡过电位 η_bub = b×(j/0.4)^0.5，b = 0.03 V',
     '电流效率：η_F = 1 − 2·i_x/j − s_shunt/100；i_x = i_x,base·max(0.05,P_H₂/10)·exp(2000(1/353.15−1/T_k))',
     '效率与电耗：η_HHV = 1.481/V_cell；η_LHV = 1.254/V_cell；η_sys = P_H₂,HHV / 系统输入功率；电能单耗 = 系统输入功率 / 产品氢质量(或体积)流量',
-    '热平衡：Q_heat,raw = P_stack×(V_cell−1.481)/V_cell；Q_heat = max(0,·)；P_heat,ext = max(0,−Q_heat,raw)',
+    '热平衡（能量闭合）：P_H₂,HHV = P_stack×(1.481/V_cell)×η_F；Q_heat,raw = P_stack − P_H₂,HHV；Q_heat = max(0,·)；P_heat,ext = max(0,−Q_heat,raw)',
     'KOH 物性：ρ_lye = 1000+9.2w−0.55(T−20)；c_p,lye = 4180−27w+1.2(T−20)；μ_lye = μ_w(T)(1+0.08w)；a_w = max(0.3,1−0.0065w)',
     '电解液循环：m_heat = Q_heat×1000/(c_p,lye·ΔT)；m_circ = max(m_heat, m_react×最小循环倍率)；V_circ = m_circ/ρ_lye×3600',
     '水平衡：m_loss = 反应水 + 氢侧带水 + 氧侧带水 + 排污水 + 碱雾水；原水 = m_loss/RO回收率；冷却补水 = Q_heat,raw×3600/2260×1.2',
     '补碱：KOH损失 = 排污量×w/100 + 碱雾夹带×w/100；年KOH费 = KOH损失×h_eq/1000×KOH价格/10000',
-    '互窜：n_窜,H2 = i_x·A·N/(2F)；n_窜,O2 = i_x·A·N/(4F)；氧中氢 = n_窜,H2/(n_O2+n_窜,H2)；氢中氧 = n_窜,O2/(n_H2+n_窜,O2)',
+    '互窜与产氧：n_窜,H2 = i_x·A·N/(2F)；n_窜,O2 = i_x·A·N/(4F)；n_O2 = max(0, n_O2,th×(1−s_shunt/100) − n_窜,O2)；氧中氢 = n_窜,H2/(n_O2+n_窜,H2)；氢中氧 = n_窜,O2/(n_H2+n_窜,O2)（理论上限，保守筛分值）',
+    '可行性闸门：V_cell ≥ V_rev、气体压力高于水蒸气分压、j ≥ j0、换热器无温度交叉；任一不成立即判无效，LCOH 与策略输出不可行',
     '换热器：LMTD = (Δt₁−Δt₂)/ln(Δt₁/Δt₂)；A = Q×1000/(K·LMTD)；N_plate = ceil(A_need/a_plate)+1 取偶数；u = (V/3600)/(n_ch·A_ch)',
     '泵功：P_pump = (ρ_lye·g·H + Δp_hot)·(V_circ/3600)/η；P_cpump = (ρ_w·g·H + Δp_cold)·(V_cold/3600)/η',
     '经济性：h_eq = h_run×LF/100；年产品氢 = m_H2,pro×h_eq；LCOH = 年总成本(万元)×10000/年产品氢(kg)',
